@@ -817,6 +817,7 @@ function pitch(p,name){
   if(n(p.landmark))L.push(`📍 Near ${p.landmark}`);
   const md=[[p.reel_url,'📱 Instagram Reel'],[p.tour_url,'🎥 Virtual tour'],[p.video_url,'▶️ YouTube']].filter(x=>n(x[0]));
   if(md.length){L.push('');md.forEach(x=>L.push(`${x[1]}: ${x[0]}`))}
+  if(n(d.maps)){if(!md.length)L.push('');L.push(`📍 Location: ${d.maps}`)}
   L.push('');L.push('Would you like to schedule a site visit? Please reply with a convenient day and time.');L.push('');L.push('Regards,');L.push('Team Easy Deals');
   return L.join('\n');
 }
