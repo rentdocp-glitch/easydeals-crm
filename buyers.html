@@ -618,8 +618,10 @@ function propDetail(p){
   <div class="sec">Buyer leads (${l.length})</div>
   ${l.map(b=>bCard(b,rp)).join('')||'<div class="empty"><div class="ei">🧑</div><b>No buyer leads yet</b></div>'}`;
 }
-const GAL=id=>'https://rentdocp-glitch.github.io/easydeals-crm/media.html?p='+encodeURIComponent(id);
-const hasG=p=>!!(p&&p.details&&p.details.gallery);
+const RAWG=id=>'https://rentdocp-glitch.github.io/easydeals-crm/media.html?p='+encodeURIComponent(id);
+const GAL=id=>{const p=P(id);return (p&&p.details&&p.details.gallery_url)||''};
+const hasG=p=>!!(p&&p.details&&p.details.gallery_url);
+async function mShort(id){const v=($('#mshort').value||'').trim();const p=P(id);if(!p)return;const d=Object.assign({},p.details||{},{gallery_url:v||null});const {error}=await sb.from('properties').update({details:d}).eq('id',id);if(error)return toast(error.message,1);p.details=d;toast(v?'Short link saved ✅':'Short link removed')}
 async function mList(id){
   const o=$('#mlist');if(!o)return;
   const {data,error}=await sb.storage.from('property-media').list(id,{limit:200,sortBy:{column:'name',order:'asc'}});
@@ -646,7 +648,7 @@ async function mUpl(id){
   const p=P(id);if(ok&&p&&!hasG(p)){const d=Object.assign({},p.details||{},{gallery:true});const {error}=await sb.from('properties').update({details:d}).eq('id',id);if(!error)p.details=d}
   mList(id);
 }
-function mCopy(id){navigator.clipboard.writeText(GAL(id));toast('Gallery link copied')}
+function mCopy(id){navigator.clipboard.writeText(RAWG(id));toast('Long link copied. Paste it in tinyurl.com to make the short link buyers will get.')}
 function propForm(p){
   const isNew=!p.id;const v=k=>esc(p[k]==null?'':p[k]);
   const f=(k,lab,t)=>`<div><label>${lab}</label><input id="pf_${k}" ${t?`type="${t}"`:''} value="${v(k)}"></div>`;
@@ -668,7 +670,7 @@ function propForm(p){
   <div class="f2">${f('reel_url','📱 Instagram Reel link')}${f('tour_url','🎥 Virtual tour link')}</div>
   <div class="f2">${f('video_url','▶️ YouTube link (optional)')}${f('photos_url','🖼 Photos folder (for you only)')}</div>
   <div><label>📍 Google Maps location link (for the site visit message)</label><input id="pf_maps" value="${esc((p.details||{}).maps||'')}" placeholder="In Maps: property → Share → Copy link"></div>
-  ${isNew?'':`<div class="sec">📷 Photos & videos (gallery)</div><div class="mu">Upload here. Buyers get one gallery link in the property message. Max 50 MB per file.</div><input id="mfile" type="file" multiple accept="image/*,video/*"><div style="display:flex;gap:8px;margin:6px 0"><button type="button" onclick="mUpl('${esc(p.id)}')">⬆️ Upload</button><button type="button" onclick="mCopy('${esc(p.id)}')">🔗 Copy gallery link</button><span id="mst" class="mu"></span></div><div id="mlist"></div><img src="x" style="display:none" onerror="mList('${esc(p.id)}');this.remove()">`}
+  ${isNew?'':`<div class="sec">📷 Photos & videos (gallery)</div><div class="mu">Upload here. Make a short link and save it below; buyers get it in the property message. Max 50 MB per file.</div><input id="mfile" type="file" multiple accept="image/*,video/*"><div style="display:flex;gap:8px;margin:6px 0"><button type="button" onclick="mUpl('${esc(p.id)}')">⬆️ Upload</button><button type="button" onclick="mCopy('${esc(p.id)}')">🔗 Copy long link</button><span id="mst" class="mu"></span></div><div id="mlist"></div><label>Short link for buyers (tinyurl)</label><div style="display:flex;gap:8px"><input id="mshort" value="${esc((p.details||{}).gallery_url||'')}" placeholder="https://tinyurl.com/..."><button type="button" onclick="mShort('${esc(p.id)}')">Save</button></div><div class="mu">Buyers only get this short link. Without it, the gallery line is not added to their message.</div><img src="x" style="display:none" onerror="mList('${esc(p.id)}');this.remove()">`}
   <div class="sec">📅 Service & Fees</div>
   <div class="f2"><div><label>Service start</label><input id="pf_svc_start" type="date" value="${esc(dd(p).service_start||'')}"></div>${f('service_till','Service end','date')}</div>
   <div class="f2"><div><label>Package total (₹)</label><input id="pf_pkg" type="number" value="${esc(dd(p).package_amount||'')}" placeholder="e.g. 35400"></div>${f('plan_amount','Down payment received (₹)','number')}</div>
