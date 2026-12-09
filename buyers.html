@@ -830,7 +830,7 @@ function welcomeMsg(id){const p=P(id),d=dd(p),ow=ph10(p.owner_phone);
 /* ---------- project highlights (shown in buyer message) ---------- */
 const PROJ=[{re:/rahul\s*downtown/i,
  why:['Mumbai-Bangalore Highway is about 200 m away','Close to Hinjewadi IT Park, with expressway connectivity','Podar International School (Wakad) and Good Morning Hospital are nearby','MahaRERA registered (P52100050682 / P52100045552)'],
- hl:['Mumbai-Bangalore Highway is about 200 m away','Close to Hinjewadi IT Park, with expressway connectivity','Podar International School (Wakad) and Good Morning Hospital nearby','Swimming pool, club house, gymnasium, tennis court, 24x7 security and 70% open area','MahaRERA registered (P52100050682 / P52100045552)'],
+ hl:['🛣 Mumbai-Bangalore Highway is about 200 m away','💻 Close to Hinjewadi IT Park, with expressway connectivity','🏫 Podar International School (Wakad) and 🏥 Good Morning Hospital nearby','✅ MahaRERA registered (P52100050682 / P52100045552)'],
  am:['🏊 Swimming pool, club house & gymnasium','🎾 Tennis / multipurpose court, party lawn & indoor games','🧘 Yoga & meditation zone, children\'s play area','🔒 24x7 security with CCTV, power backup, piped gas','🚗 Basement & podium parking','🌳 70% open area across a 6-acre campus']}];
 const projInfo=p=>p&&PROJ.find(x=>x.re.test(String(p.project||'')));
 /* ---------- buyer ko property message ---------- */
@@ -851,13 +851,14 @@ function pitch(p,name,src){
   if(n(p.furnishing))L.push(`🛋 Furnishing: ${p.furnishing}`);
   const ex=[(d.parking||[]).length?'🚗 '+d.parking.map(x=>x.replace(/ car$/,' parking')).join(', '):'',n(d.facing)?'🧭 '+d.facing+' facing':''].filter(Boolean);if(ex.length)L.push(ex.join(' · '));
   const pj=projInfo(p),hl=pj?pj.hl.slice():[];
-  if(!pj){if(n(p.landmark))hl.push('Near '+p.landmark);if((d.amenities||[]).length)hl.push(d.amenities.slice(0,6).join(', '));if(n(d.usp))hl.push(d.usp)}
-  if(hl.length){L.push('');L.push('✨ Key Highlights');hl.forEach(x=>L.push('✔ '+x))}
+  if(!pj){if(n(p.landmark))hl.push('📍 Near '+p.landmark);if((d.amenities||[]).length)hl.push('✨ '+d.amenities.slice(0,6).join(', '));if(n(d.usp))hl.push('⭐ '+d.usp)}
+  if(hl.length){L.push('');L.push('✨ *Key Highlights*');hl.forEach(x=>L.push(x))}
+  if(pj){L.push('');L.push('🌳 *Lifestyle at the project*');pj.am.forEach(x=>L.push(x))}
   const md=[[p.tour_url,'🎥 Virtual Tour']].filter(x=>n(x[0]));
   if(md.length){L.push('');md.forEach(x=>L.push(`${x[1]}: ${x[0]}`))}
   if(n(d.maps)){L.push('');L.push(`📍 Location: ${d.maps}`)}
-  L.push('');L.push('💼 Zero Brokerage – No Brokerage Charges for Buyers.');
-  L.push('');L.push('Would you like to visit this property? We can arrange a site visit at your convenient time.');
+  L.push('');L.push('💼 *Zero Brokerage* – No Brokerage Charges for Buyers.');
+  L.push('');L.push('📅 Would you like to visit this property? We can arrange a site visit at your convenient time.');
   L.push('');L.push('Please share your preferred day and time.');
   L.push('');L.push('Regards,');L.push('Team Easy Deals');
   return L.join('\n');
