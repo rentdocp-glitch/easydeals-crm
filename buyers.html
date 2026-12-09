@@ -830,7 +830,7 @@ function welcomeMsg(id){const p=P(id),d=dd(p),ow=ph10(p.owner_phone);
 /* ---------- project highlights (shown in buyer message) ---------- */
 const PROJ=[{re:/rahul\s*downtown/i,
  why:['Mumbai-Bangalore Highway is about 200 m away','Close to Hinjewadi IT Park, with expressway connectivity','Podar International School (Wakad) and Good Morning Hospital are nearby','MahaRERA registered (P52100050682 / P52100045552)'],
- am:['Swimming pool','Club house and gymnasium','Multipurpose lawn and party lawn','Lawn tennis / multipurpose court','Indoor games room','Yoga and meditation zone',"Children's play area",'Waiting lounge and entrance lobby','24x7 security with CCTV surveillance','Piped gas connection','Power backup','Rainwater harvesting and sewage treatment plant','Basement and podium parking','70% open area across a 6-acre campus']}];
+ am:['🏊 Swimming pool, club house & gymnasium','🎾 Tennis / multipurpose court, party lawn & indoor games','🧘 Yoga & meditation zone, children\'s play area','🔒 24x7 security with CCTV, power backup, piped gas','🚗 Basement & podium parking','🌳 70% open area across a 6-acre campus']}];
 const projInfo=p=>p&&PROJ.find(x=>x.re.test(String(p.project||'')));
 /* ---------- buyer ko property message ---------- */
 function pitch(p,name){
@@ -840,7 +840,7 @@ function pitch(p,name){
   const sale=!/rent/i.test(p.status||'')&&p.intent!='Rent';
   const L=[];
   L.push(`Hello${name?' '+name:''},`);
-  L.push(`Thank you for your enquiry. Here are the details of the property:`);
+  L.push(`Thank you for your enquiry with Easy Deals. Here is a home that deserves a visit:`);
   L.push('');
   L.push(`🏡 *${[p.bhk,typ].filter(n).join(' ')} for ${sale?'Sale':'Rent'}*`);
   L.push(`🏢 ${p.project||''}${n(p.locality)?', '+p.locality:''}`);
@@ -852,11 +852,11 @@ function pitch(p,name){
   if((d.amenities||[]).length)L.push(`✨ ${d.amenities.slice(0,6).join(', ')}`);
   if(n(d.usp))L.push(`⭐ ${d.usp}`);
   if(n(p.landmark))L.push(`📍 Near ${p.landmark}`);
-  const pj=projInfo(p);if(pj){L.push('');L.push('📍 *Why this location*');pj.why.forEach(x=>L.push('• '+x));L.push('');L.push('🌳 *Project amenities*');pj.am.forEach(x=>L.push('• '+x))}
+  const pj=projInfo(p);if(pj){L.push('');L.push('📍 *Location advantages*');pj.why.forEach(x=>L.push('✔ '+x));L.push('');L.push('🌳 *Lifestyle at the project*');pj.am.forEach(x=>L.push(x))}
   const md=[[p.tour_url,'🎥 Virtual tour']].filter(x=>n(x[0]));
   if(md.length){L.push('');md.forEach(x=>L.push(`${x[1]}: ${x[0]}`))}
   if(n(d.maps)){if(!md.length)L.push('');L.push(`📍 Location: ${d.maps}`)}
-  L.push('');L.push('Would you like to schedule a site visit? Please reply with a convenient day and time.');L.push('');L.push('Regards,');L.push('Team Easy Deals');
+  L.push('');L.push('Photos only tell half the story. We would be glad to arrange a site visit and assist you throughout. Please reply with a day and time that suits you.');L.push('');L.push('Regards,');L.push('Team Easy Deals');
   return L.join('\n');
 }
 /* ---------- WhatsApp templates (buyer lead) ---------- */
