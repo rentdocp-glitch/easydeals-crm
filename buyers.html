@@ -847,7 +847,7 @@ function pitch(p,name){
   if((d.amenities||[]).length)L.push(`✨ ${d.amenities.slice(0,6).join(', ')}`);
   if(n(d.usp))L.push(`⭐ ${d.usp}`);
   if(n(p.landmark))L.push(`📍 Near ${p.landmark}`);
-  const md=[[p.reel_url,'📱 Instagram Reel'],[p.tour_url,'🎥 Virtual tour'],[p.video_url,'▶️ YouTube'],[hasG(p)?GAL(p.id):'','📷 Photos & videos']].filter(x=>n(x[0]));
+  const md=[[p.tour_url,'🎥 Virtual tour']].filter(x=>n(x[0]));
   if(md.length){L.push('');md.forEach(x=>L.push(`${x[1]}: ${x[0]}`))}
   if(n(d.maps)){if(!md.length)L.push('');L.push(`📍 Location: ${d.maps}`)}
   L.push('');L.push('Would you like to schedule a site visit? Please reply with a convenient day and time.');L.push('');L.push('Regards,');L.push('Team Easy Deals');
@@ -894,7 +894,7 @@ function wqNo(id){const b=BL.find(x=>x.id==id);WS.add(id);sb.from('buyer_history
 function wqOpen(){wqOn=true;wqDone=0;wqShow()}
 const pShort=p=>{const n=x=>x!=null&&String(x).trim()!=='';const sale=!/rent/i.test(p.status||'')&&p.intent!='Rent';return `${[p.bhk,(p.ptype&&p.ptype!='Flat')?p.ptype:'Flat'].filter(n).join(' ')} · ${p.project||''}${n(p.locality)?', '+p.locality:''}${sale&&p.price?' · '+rs(p.price).replace(/ L$/,' Lakh'):p.rent?' · ₹'+Number(p.rent).toLocaleString('en-IN')+'/month':''}`};
 const pLoc=p=>{const d=p.details||{};const L=[];if(d.maps)L.push('📍 Location: '+d.maps);else L.push('📍 '+[p.project,p.locality].filter(Boolean).join(', '));if(p.landmark)L.push('🧭 Near '+p.landmark);return L};
-const pMedia=p=>[[p.reel_url,'📱 Reel'],[p.tour_url,'🎥 Virtual tour'],[p.video_url,'▶️ YouTube'],[hasG(p)?GAL(p.id):'','📷 Photos & videos']].filter(x=>x[0]&&String(x[0]).trim()).map(x=>x[1]+': '+x[0]);
+const pMedia=p=>[[p.tour_url,'🎥 Virtual tour']].filter(x=>x[0]&&String(x[0]).trim()).map(x=>x[1]+': '+x[0]);
 /* similarProps (cross-selling other properties) removed: buyers are only messaged about their own enquiry property. */
 function waText(k,b){
   const p=P(b.property_id),nm=b.buyer_name&&!/^buyer$/i.test(b.buyer_name)?' '+b.buyer_name.split(' ')[0]:'',hi=`Hello${nm},`,sign='Regards,\nTeam Easy Deals';
