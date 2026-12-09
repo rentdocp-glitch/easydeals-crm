@@ -833,14 +833,14 @@ const PROJ=[{re:/rahul\s*downtown/i,
  am:['🏊 Swimming pool, club house & gymnasium','🎾 Tennis / multipurpose court, party lawn & indoor games','🧘 Yoga & meditation zone, children\'s play area','🔒 24x7 security with CCTV, power backup, piped gas','🚗 Basement & podium parking','🌳 70% open area across a 6-acre campus']}];
 const projInfo=p=>p&&PROJ.find(x=>x.re.test(String(p.project||'')));
 /* ---------- buyer ko property message ---------- */
-function pitch(p,name){
+function pitch(p,name,src){
   if(!p)return `Hello${name?' '+name:''},\nThank you for your property enquiry with Easy Deals. Please share your preferred location and budget, and we will send you matching options.\n\nRegards,\nTeam Easy Deals`;
   const d=p.details||{},n=x=>x!=null&&String(x).trim()!=='';
   const area=p.carpet||p.sqft,typ=(p.ptype&&p.ptype!='Flat')?p.ptype:'Flat';
   const sale=!/rent/i.test(p.status||'')&&p.intent!='Rent';
   const L=[];
   L.push(`Hello${name?' '+name:''},`);
-  L.push(`Thank you for your enquiry with Easy Deals. Here is a home that deserves a visit:`);
+  L.push(`Thank you for your enquiry${n(src)?(src=='Website'?' through our website':' on '+src):''}. This is Easy Deals, and here is a home that deserves a visit:`);
   L.push('');
   L.push(`🏡 *${[p.bhk,typ].filter(n).join(' ')} for ${sale?'Sale':'Rent'}*`);
   L.push(`🏢 ${p.project||''}${n(p.locality)?', '+p.locality:''}`);
@@ -856,7 +856,7 @@ function pitch(p,name){
   const md=[[p.tour_url,'🎥 Virtual tour']].filter(x=>n(x[0]));
   if(md.length){L.push('');md.forEach(x=>L.push(`${x[1]}: ${x[0]}`))}
   if(n(d.maps)){if(!md.length)L.push('');L.push(`📍 Location: ${d.maps}`)}
-  L.push('');L.push('Nothing compares to seeing it in person. We would be glad to arrange a site visit and assist you throughout. Please reply with a day and time that suits you.');L.push('');L.push('Regards,');L.push('Team Easy Deals');
+  L.push('');L.push('💼 *Zero brokerage.* Easy Deals offers complete buying support with zero brokerage.');L.push('');L.push('Nothing compares to seeing it in person. We would be glad to arrange a site visit and assist you throughout. Please reply with a day and time that suits you.');L.push('');L.push('Regards,');L.push('Team Easy Deals');
   return L.join('\n');
 }
 /* ---------- WhatsApp templates (buyer lead) ---------- */
@@ -906,7 +906,7 @@ function waText(k,b){
   const p=P(b.property_id),nm=b.buyer_name&&!/^buyer$/i.test(b.buyer_name)?' '+b.buyer_name.split(' ')[0]:'',hi=`Hello${nm},`,sign='Regards,\nTeam Easy Deals';
   const vt=b.visit_at?new Date(b.visit_at):null,vd=vt?vt.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'}):'(date)',vh=vt?vt.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}).toUpperCase():'(time)';
   if(!p&&k!='noans')return `${hi}\nThank you for your property enquiry with Easy Deals. Could you please tell us which property you enquired about, so that we can share its details?\n\n${sign}`;
-  if(k=='details')return pitch(p,nm.trim());
+  if(k=='details')return pitch(p,nm.trim(),b.source);
   if(k=='noans')return `${hi}\nThis is Easy Deals. You recently enquired${b.source?' on '+b.source:''} about ${p?'*'+pShort(p)+'*':'a property'}. We tried calling you but could not connect.\n\nPlease let us know a convenient time to call, or simply reply "DETAILS" and we will share complete information here.\n\n${sign}`;
   if(k=='fu'){const m=pMedia(p);return `${hi}\nJust a quick follow-up: *${pShort(p)}* is still available.\n${m.length?'\n'+m.join('\n')+'\n':''}\nWould you like to visit the property this week? Weekend visits can also be arranged. Please reply with a convenient day and time.\n\n${sign}`}
   if(k=='visit')return `${hi}\n✅ *Your site visit is confirmed*\n\n🏡 ${pShort(p)}\n📅 ${vd}, ${vh}\n${pLoc(p).join('\n')}\n\nOur team member will meet you at the property. Kindly message us when you are on your way, and let us know in advance if your plans change.\n\n${sign}`;
@@ -914,7 +914,7 @@ function waText(k,b){
   if(k=='after')return `${hi}\nThank you for visiting ${p.project||'the property'}. We hope you liked it.\n\nPlease share your feedback by replying with a number:\n1️⃣ I liked it, let's discuss further\n2️⃣ I would like to discuss the price\n3️⃣ I want to visit again with family\n4️⃣ I am not interested in this property\n\n${sign}`;
   // No cross-selling: a buyer is only ever messaged about the property they enquired about.
   if(k=='thanks')return `${hi}\nThank you for letting us know. If you would like to reconsider *${pShort(p)}* later, just reply here and we will be happy to help.\n\n${sign}`;
-  return pitch(p,nm.trim());
+  return pitch(p,nm.trim(),b.source);
 }
 function waOpen(id){waB=BL.find(x=>x.id==id);if(!waB)return;waK=WTdef(waB);waShow()}
 function waShow(){const b=waB,p=P(b.property_id),ph=ph10(b.buyer_phone),t=waText(waK,b);
