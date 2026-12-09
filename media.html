@@ -1,0 +1,20 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Property photos & videos</title>
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#f4f5f7;color:#222}h1{font-size:18px;padding:14px 14px 0;margin:0}.s{padding:0 14px 8px;color:#666;font-size:13px}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;padding:10px 14px}.g img,.g video{width:100%;height:150px;object-fit:cover;border-radius:8px;background:#ddd}.g a{display:block}.v{grid-column:1/-1}.v video{height:auto;max-height:70vh;object-fit:contain;background:#000}</style></head><body>
+<h1 id="t">Photos & videos</h1><div class="s" id="s">Loading...</div><div class="g" id="g"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient('https://sfvpslsexobukgerkixi.supabase.co','sb_publishable_YckWE6w7_PM9Q8ysBM-XFg_KBQwYDEa');
+const id=(new URLSearchParams(location.search).get('p')||'').toUpperCase().replace(/[^A-Z0-9-]/g,'');
+(async()=>{
+ if(!id){document.getElementById('s').textContent='Link is not valid.';return}
+ document.getElementById('t').textContent='Property '+id+' - photos & videos';
+ const {data,error}=await sb.storage.from('property-media').list(id,{limit:200,sortBy:{column:'name',order:'asc'}});
+ const fs=(data||[]).filter(x=>x.id);
+ if(error||!fs.length){document.getElementById('s').textContent='No photos or videos yet.';return}
+ document.getElementById('s').textContent=fs.length+' files - tap a photo to open full size';
+ const g=document.getElementById('g');
+ fs.forEach(x=>{const u=sb.storage.from('property-media').getPublicUrl(id+'/'+x.name).data.publicUrl;const vid=/\.(mp4|mov|webm|m4v)$/i.test(x.name);const d=document.createElement('div');
+  if(vid){d.className='v';d.innerHTML='<video controls preload="metadata" playsinline src="'+u+'#t=0.1"></video>'}else{d.innerHTML='<a href="'+u+'" target="_blank"><img loading="lazy" src="'+u+'"></a>'}
+  g.appendChild(d)});
+})();
+</script></body></html>
