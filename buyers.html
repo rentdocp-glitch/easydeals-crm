@@ -827,6 +827,11 @@ function welcomeMsg(id){const p=P(id),d=dd(p),ow=ph10(p.owner_phone);
   <div class="mu">If the owner says nothing within 48 hours, everything is treated as correct. The sent date is saved in the CRM.</div>
   <div class="acts"><button class="p" onclick="navigator.clipboard.writeText($('#wtx').value).then(()=>toast('Copied ✅'))">📋 Copy</button>${ow?`<a class="btn g" style="color:#fff" target="_blank" href="#" onclick="pDet(P('${esc(p.id)}'),{welcome_at:new Date().toISOString()});this.href='https://wa.me/91${ow}?text='+encodeURIComponent($('#wtx').value)">WhatsApp ${esc(p.owner_name||'owner')}</a>`:'<span class="er">Owner mobile number is missing</span>'}</div></div>`;scrollTo(0,0)}
 
+/* ---------- project highlights (shown in buyer message) ---------- */
+const PROJ=[{re:/rahul\s*downtown/i,
+ why:['Mumbai-Bangalore Highway is about 200 m away','Close to Hinjewadi IT Park, with expressway connectivity','Podar International School (Wakad) and Good Morning Hospital are nearby','MahaRERA registered (P52100050682 / P52100045552)'],
+ am:['Swimming pool','Club house and gymnasium','Multipurpose lawn and party lawn','Lawn tennis / multipurpose court','Indoor games room','Yoga and meditation zone',"Children's play area",'Waiting lounge and entrance lobby','24x7 security with CCTV surveillance','Piped gas connection','Power backup','Rainwater harvesting and sewage treatment plant','Basement and podium parking','70% open area across a 6-acre campus']}];
+const projInfo=p=>p&&PROJ.find(x=>x.re.test(String(p.project||'')));
 /* ---------- buyer ko property message ---------- */
 function pitch(p,name){
   if(!p)return `Hello${name?' '+name:''},\nThank you for your property enquiry with Easy Deals. Please share your preferred location and budget, and we will send you matching options.\n\nRegards,\nTeam Easy Deals`;
@@ -847,6 +852,7 @@ function pitch(p,name){
   if((d.amenities||[]).length)L.push(`✨ ${d.amenities.slice(0,6).join(', ')}`);
   if(n(d.usp))L.push(`⭐ ${d.usp}`);
   if(n(p.landmark))L.push(`📍 Near ${p.landmark}`);
+  const pj=projInfo(p);if(pj){L.push('');L.push('📍 *Why this location*');pj.why.forEach(x=>L.push('• '+x));L.push('');L.push('🌳 *Project amenities*');pj.am.forEach(x=>L.push('• '+x))}
   const md=[[p.tour_url,'🎥 Virtual tour']].filter(x=>n(x[0]));
   if(md.length){L.push('');md.forEach(x=>L.push(`${x[1]}: ${x[0]}`))}
   if(n(d.maps)){if(!md.length)L.push('');L.push(`📍 Location: ${d.maps}`)}
