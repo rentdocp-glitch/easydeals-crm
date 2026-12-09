@@ -1253,10 +1253,19 @@ VIEW['admin:leads']=async()=>{
   return `<div class="card"><b>📥 Data import (from Sheet / Excel)</b><p class="mu">Copy the rows from your sheet <b>including the header row</b> and paste them here (or choose a CSV file). Columns are recognised by their names: Owner Name, Contact Number, Property Name, Area / Locality, BHK, Area (SQFT), Price. Column order does not matter.</p>
   <textarea id="imp" rows="5" placeholder="Paste header row + data rows here"></textarea>
  <label>Give these leads to</label><select id="impto"><option value="__split">⚖️ Auto-assign · equal split</option>${asgGrp('telecaller','Specific telecaller')}${asgGrp('fe','Field Executives')}<option value="none">Unassigned (open to all)</option></select>
-  <div class="acts"><input type="file" id="impf" accept=".csv,.txt" style="flex:1" onchange="loadFile(this)"><button class="p" onclick="doImport()">Import</button></div><div id="impr" class="mu"></div></div>`+
+  <div class="acts"><input type="file" id="impf" accept=".csv,.txt" style="flex:1" onchange="loadFile(this)"><button class="p" onclick="doImport()">Import</button></div><div class="acts" style="margin-top:6px"><button class="sm" onclick="dlSample()">⬇️ Download sample file (CSV)</button></div><div class="mu" style="margin-top:4px">Excel? Open the sample in Excel, fill your rows, then File → Save As → CSV. Keep the header row as it is.</div><div id="impr" class="mu"></div></div>`+
   searchBar('Name, number, society or area',1)+filterBar()+addLeadCard()+
   (data.map(l=>leadCard(l,hs[l.id]||[])).join('')||empty('Nothing found.'))+(data.length>=100?'<p class="mu" style="text-align:center">Showing the latest 100. Use search or filters to find others.</p>':'');
 };
+function dlSample(){
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const rows=[['Owner Name','Contact Number','Property Name','Area / Locality','BHK','Area (SQFT)','Price','Remarks'],
+   ['Ramesh Patil','9876543210','Sunrise Heights','Wakad','2 BHK','950','85 L','Resale'],
+   ['Sunita Kulkarni','9822012345','Green Park Society','Baner','3 BHK','1350','1.6 Cr','Resale; Exclusive'],
+   ['Amit Deshmukh','9890098900','Shree Apartment','Hinjewadi Phase 1','1 BHK','620','38 L','Resale']];
+  const csv=rows.map(r=>r.map(q).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='EasyDeals_Import_Sample.csv';a.click();
+}
 function loadFile(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#imp').value=r.result};r.readAsText(f)}
 function splitLine(ln){
   if(ln.includes('\t'))return ln.split('\t').map(s=>s.trim());
