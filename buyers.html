@@ -838,6 +838,8 @@ PROJ.push({re:/crown\s*greens/i,
 PROJ.push({re:/teerth\s*avila/i,
  hl:['📍 Near Sus Chowk, Vidya Valley School Road, Sus (Pashan-Sus Road)','🛣 Mumbai-Bangalore Highway about 2.5 km away','🏗 By Teerth Developers · 5.5-acre project with 4 towers','✅ Ready to move · MahaRERA registered (P52100034662)'],
  am:['🏊 Swimming pool & gymnasium','🧘 Yoga zone & indoor games','🌿 Landscaped garden & kids\' play area','🔒 CCTV surveillance','⚡ EV charging provision','🛗 Lifts · 25+ amenities in all']});
+PROJ.push({re:/chandrakant/i,
+ hl:['📍 Chandrakant Residency, Narhe, near Navale Hospital (Sinhgad Road side)','🏥 Smt. Kashibai Navale Medical College & General Hospital nearby','🏫 Aaryans World School about 1.2 km away','✅ Ready to move-in · established 5-storey building'],am:[]});
 const projInfo=p=>p&&PROJ.find(x=>x.re.test(String(p.project||'')));
 /* ---------- buyer ko property message ---------- */
 function pitch(p,name,src){
@@ -852,14 +854,14 @@ function pitch(p,name,src){
   L.push(`🏡 ${[p.bhk,typ].filter(n).join(' ')} for ${sale?'Sale':'Rent'}`);
   const loc=[p.project,p.locality,p.city].filter(n).join(', ');if(loc)L.push(`📍 ${loc}`);
   if(sale&&p.price)L.push(`💰 Price: ${rs(p.price).replace(/ L$/,' Lakh')}`);else if(p.rent)L.push(`💰 Rent: ₹${Number(p.rent).toLocaleString('en-IN')} per month`);
-  if(n(area))L.push(`📐 Carpet Area: ${area} sq.ft.`);
+  if(n(p.carpet))L.push(`📐 Carpet Area: ${p.carpet} sq.ft.`);else if(n(p.builtup))L.push(`📐 Super Built-up Area: ${p.builtup} sq.ft.`);else if(n(p.sqft))L.push(`📐 Area: ${p.sqft} sq.ft.`);
   if(n(p.floor_no))L.push(`🏢 Floor: ${p.floor_no}${n(p.total_floors)?' of '+p.total_floors:''}`);
   if(n(p.furnishing))L.push(`🛋 Furnishing: ${p.furnishing}`);
   const ex=[(d.parking||[]).length?'🚗 '+d.parking.map(x=>x.replace(/ car$/,' parking')).join(', '):'',n(d.facing)?'🧭 '+d.facing+' facing':''].filter(Boolean);if(ex.length)L.push(ex.join(' · '));
   const pj=projInfo(p),hl=pj?pj.hl.slice():[];
   if(!pj){if(n(p.landmark))hl.push('📍 Near '+p.landmark);if((d.amenities||[]).length)hl.push('✨ '+d.amenities.slice(0,6).join(', '));if(n(d.usp))hl.push('⭐ '+d.usp)}
   if(hl.length){L.push('');L.push('✨ *Key Highlights*');hl.forEach(x=>L.push(x))}
-  if(pj){L.push('');L.push('🌳 *Lifestyle at the project*');pj.am.forEach(x=>L.push(x))}
+  if(pj&&pj.am.length){L.push('');L.push('🌳 *Lifestyle at the project*');pj.am.forEach(x=>L.push(x))}
   const md=[[p.tour_url,'🎥 Virtual Tour']].filter(x=>n(x[0]));
   if(md.length){L.push('');md.forEach(x=>L.push(`${x[1]}: ${x[0]}`))}
   if(n(d.maps)){L.push('');L.push(`📍 Location: ${d.maps}`)}
