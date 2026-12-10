@@ -835,6 +835,9 @@ const PROJ=[{re:/rahul\s*downtown/i,
 PROJ.push({re:/crown\s*greens/i,
  hl:['💻 Rajiv Gandhi IT-BT Park (MIDC Phase 2), Hinjewadi','🏫 Ryan International Academy about 3 km away','🏥 Orbit Wellness Shatayu Hospital nearby','🚇 Proposed Hinjewadi metro station nearby','✅ Ready to move · MahaRERA registered (P52100001864)'],
  am:['🏊 Swimming pool & gymnasium','🌿 Landscaped garden, children\'s play area & community hall','🔒 CCTV surveillance, security personnel & intercom','⚡ Power backup & 24x7 water supply','🔥 Piped gas, fire fighting systems & rainwater harvesting','🚗 Car parking & lifts']});
+PROJ.push({re:/teerth\s*avila/i,
+ hl:['📍 Near Sus Chowk, Vidya Valley School Road, Sus (Pashan-Sus Road)','🛣 Mumbai-Bangalore Highway about 2.5 km away','🏗 By Teerth Developers · 5.5-acre project with 4 towers','✅ Ready to move · MahaRERA registered (P52100034662)'],
+ am:['🏊 Swimming pool & gymnasium','🧘 Yoga zone & indoor games','🌿 Landscaped garden & kids\' play area','🔒 CCTV surveillance','⚡ EV charging provision','🛗 Lifts · 25+ amenities in all']});
 const projInfo=p=>p&&PROJ.find(x=>x.re.test(String(p.project||'')));
 /* ---------- buyer ko property message ---------- */
 function pitch(p,name,src){
