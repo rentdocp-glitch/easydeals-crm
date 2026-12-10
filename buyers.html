@@ -832,6 +832,9 @@ const PROJ=[{re:/rahul\s*downtown/i,
  why:['Mumbai-Bangalore Highway is about 200 m away','Close to Hinjewadi IT Park, with expressway connectivity','Podar International School (Wakad) and Good Morning Hospital are nearby','MahaRERA registered (P52100050682 / P52100045552)'],
  hl:['🛣 Mumbai-Bangalore Highway is about 200 m away','💻 Close to Hinjewadi IT Park, with expressway connectivity','🏫 Podar International School (Wakad) and 🏥 Good Morning Hospital nearby','✅ MahaRERA registered (P52100050682 / P52100045552)'],
  am:['🏊 Swimming pool, club house & gymnasium','🎾 Tennis / multipurpose court, party lawn & indoor games','🧘 Yoga & meditation zone, children\'s play area','🔒 24x7 security with CCTV, power backup, piped gas','🚗 Basement & podium parking','🌳 70% open area across a 6-acre campus']}];
+PROJ.push({re:/crown\s*greens/i,
+ hl:['💻 Rajiv Gandhi IT-BT Park (MIDC Phase 2), Hinjewadi','🏫 Ryan International Academy about 3 km away','🏥 Orbit Wellness Shatayu Hospital nearby','🚇 Proposed Hinjewadi metro station nearby','✅ Ready to move · MahaRERA registered (P52100001864)'],
+ am:['🏊 Swimming pool & gymnasium','🌿 Landscaped garden, children\'s play area & community hall','🔒 CCTV surveillance, security personnel & intercom','⚡ Power backup & 24x7 water supply','🔥 Piped gas, fire fighting systems & rainwater harvesting','🚗 Car parking & lifts']});
 const projInfo=p=>p&&PROJ.find(x=>x.re.test(String(p.project||'')));
 /* ---------- buyer ko property message ---------- */
 function pitch(p,name,src){
