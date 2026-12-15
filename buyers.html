@@ -1017,7 +1017,7 @@ function bCard(b,rp){
   return `<div class="card lc"><div onclick="openB=${o?'null':b.id};render();${o?'':'loadHist('+b.id+')'}" style="cursor:pointer">
    <div class="row"><div class="nm">${esc(b.buyer_name||'Buyer')}</div><span class="mu">${esc(b.code||'')}</span></div>
    <div class="mu">${p?esc(p.id+' · '+(p.project||'')):'<b class="wr">Unassigned</b>'} · ${esc(b.source||'')} · ${dshort(b.lead_date)}</div>
-   <div>${pill(b.status||'New')}${rep?'<span class="pill" style="background:#fde4e4;color:#9b1c1c">Repeat - review</span>':''}${/not a buyer/i.test(b.remarks||'')?'<span class="pill" style="background:#f1e6dc;color:#7a4a1f">Not a buyer</span>':''}</div>
+   <div>${pill(b.status||'New')}${rep?'<span class="pill" style="background:#fde4e4;color:#9b1c1c">Repeat - review</span>':''}${/not a buyer/i.test(b.remarks||'')?'<span class="pill" style="background:#f1e6dc;color:#7a4a1f">Not a buyer</span>':''}${/^Matched buyer/i.test(b.remarks||'')?'<span class="pill" style="background:#ece6fb;color:#4b2fa3">🔗 Matched</span>':'<span class="pill" style="background:#e3f3ea;color:#11683a">Direct</span>'}</div>
    ${b.next_fu?`<div class="fol ${late?'late':b.next_fu==today()?'tod':''}">🔁 Next follow-up: ${dshort(b.next_fu)}</div>`:''}${b.visit_at?`<div class="fol">📅 Visit: ${dtime(b.visit_at)}</div>`:''}
    ${b.requirement?`<div class="mu" style="margin-top:4px">${esc(b.requirement)}</div>`:''}</div>
    <div class="acts">${ph?`<a class="btn cl" href="tel:${ph}">📞 ${ph}</a><button class="btn wi" onclick="event.stopPropagation();waOpen(${b.id})">💬 WhatsApp message</button>`:''}</div>
@@ -1048,7 +1048,7 @@ async function saveB(id){
 }
 function filtB(list){
   if(q){const s=q.toLowerCase(),d=s.replace(/\D/g,'');list=list.filter(b=>[b.buyer_name,b.code,b.requirement,b.remarks].join(' ').toLowerCase().includes(s)||(d.length>=4&&ph10(b.buyer_phone).includes(d)))}
-  if(fSt)list=list.filter(b=>b.status==fSt);if(fSrc)list=list.filter(b=>b.source==fSrc);if(fP)list=list.filter(b=>b.property_id==fP);
+  if(window.fM)list=list.filter(b=>(/^Matched buyer/i.test(b.remarks||''))==(window.fM=='matched'));if(fSt)list=list.filter(b=>b.status==fSt);if(fSrc)list=list.filter(b=>b.source==fSrc);if(fP)list=list.filter(b=>b.property_id==fP);
   return list;
 }
 VIEW.buyers=()=>{
@@ -1062,6 +1062,7 @@ VIEW.buyers=()=>{
   return `<div class="chips"><button class="p" onclick="addB=true;render()">➕ New buyer lead</button><button onclick="wqOpen()" style="${wqn?'background:#e7f8ee;border-color:#25a35a;color:#11683a;font-weight:700':''}">📨 WhatsApp to new leads${wqn?' ('+wqn+' pending)':''}</button></div>
   <input placeholder="Search: name, number, L-ID" value="${esc(q)}" oninput="q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=$('#app input[placeholder^=Search]');if(i){i.focus();i.setSelectionRange(99,99)}},400)">
   <div class="f2" style="margin:8px 0"><select onchange="fSt=this.value;render()"><option value="">All statuses</option>${BST.map(s=>`<option ${fSt==s?'selected':''}>${s}</option>`).join('')}</select><select onchange="fSrc=this.value;render()"><option value="">All portals</option>${SRC.map(s=>`<option ${fSrc==s?'selected':''}>${s}</option>`).join('')}</select></div>
+  <select onchange="window.fM=this.value;BLIM=60;render()" style="margin-bottom:8px"><option value="">All leads (direct + matched)</option><option value="direct" ${window.fM=='direct'?'selected':''}>Direct enquiries only</option><option value="matched" ${window.fM=='matched'?'selected':''}>Matched buyers only</option></select>
   <select onchange="fP=this.value;render()" style="margin-bottom:10px"><option value="">All properties</option>${PR.map(p=>`<option value="${esc(p.id)}" ${fP==p.id?'selected':''}>${esc(p.id+' · '+(p.project||''))}</option>`).join('')}</select>
   ${nRep?`<div class="chips"><button class="${window.fRep?'on':''}" onclick="fRep=!window.fRep;BLIM=60;render()">🔁 Repeat entries (same number + same property): ${nRep}${window.fRep?' ✕':''}</button></div>`:''}
   ${window.fRep?'<div class="warn">These entries share a phone number and property. Nothing is deleted automatically. Review each group and mark the extra one "Not Interested" or tell admin to merge.</div>':''}
