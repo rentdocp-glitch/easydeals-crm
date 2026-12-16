@@ -1308,7 +1308,7 @@ function olShow(){
 }
 
 /* ---------- Assign work: buyer leads + deal-closed properties, 1 to 4 people, auto rotation ---------- */
-let EMP=null,TK='buyer',TP='',TF='none',TSEL=new Set(),TEM=new Set(),TLIM=60,RUL=null;
+let EMP=null,TK='buyer',TP='',TMM='',TF='none',TSEL=new Set(),TEM=new Set(),TLIM=60,RUL=null;
 async function loadEmp(){try{const {data}=await sb.from('profiles').select('id,name,role');EMP=(data||[]).filter(p=>p.role!='admin')}catch(e){EMP=[]}render()}
 const empName=id=>{const e=(EMP||[]).find(x=>x.id==id);return e?(e.name||'Employee'):'?'};
 const aOf=x=>x.assignees||[];
@@ -1317,6 +1317,7 @@ const tKey=x=>String(x.id);
 function tList(){let l=tItems().slice();l.sort(TK=='buyer'?(a,b)=>b.id-a.id:(a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true}));
   if(TF=='none')l=l.filter(x=>!aOf(x).length);else if(TF!='all')l=l.filter(x=>aOf(x).includes(TF));
   if(TK=='buyer'&&TP)l=l.filter(x=>x.property_id==TP);
+  if(TK=='buyer'&&TMM)l=l.filter(x=>isMt(x)==(TMM=='matched'));
   if(q){const s=q.toLowerCase(),d=s.replace(/\D/g,'');l=l.filter(x=>(TK=='buyer'?[x.buyer_name,x.code,x.requirement,x.remarks,x.property_id,x.buyer_phone,(P(x.property_id)||{}).project]:[x.id,x.project,x.owner_name,x.locality,x.owner_phone]).join(' ').toLowerCase().includes(s)||(d.length>=4&&ph10(x.buyer_phone||x.owner_phone).includes(d)))}
   return l}
 const tPend=k=>(k=='buyer'?BL:PR.filter(p=>!isOff(p))).filter(x=>!aOf(x).length).length;
@@ -1327,8 +1328,32 @@ function tAll(v){tList().forEach(b=>v?TSEL.add(tKey(b)):TSEL.delete(tKey(b)));do
 function tFirst(){const n=parseInt($('#tn').value)||0;if(n<1)return toast('Enter how many',1);TSEL.clear();tList().slice(0,n).forEach(b=>TSEL.add(tKey(b)));render()}
 function tFilt(k){TF=k;TSEL.clear();TLIM=60;render()}
 function tProp(v){TP=v;TSEL.clear();TLIM=60;render()}
-function tKind(k){TK=k;TP='';TF='none';TSEL.clear();TLIM=60;q='';render()}
+function tKind(k){TK=k;TP='';TMM='';TF='none';TSEL.clear();TLIM=60;q='';render()}
 function tEm(id,btn){TEM.has(id)?TEM.delete(id):TEM.add(id);btn.classList.toggle('p',TEM.has(id))}
+const isMt=x=>/^Matched buyer/i.test(String(x.remarks||''));
+function tMm(v){TMM=v;if(v)TF='all';TSEL.clear();TLIM=60;render()}
+function tInv(){tList().forEach(b=>{const k=tKey(b);TSEL.has(k)?TSEL.delete(k):TSEL.add(k)});render()}
+function tSelM(){const sel=tList().filter(x=>TSEL.has(tKey(x)));if(!sel.length){toast('Select at least one lead first',1);return null}
+  const d=sel.filter(x=>!isMt(x));if(d.length){toast(d.length+' selected lead(s) are Direct enquiries. Only Matched leads can be moved or removed here. Use filter "Matched only".',1);return null}return sel}
+async function tMove(){const sel=tSelM();if(!sel)return;const to=$('#tmv').value;if(!to)return toast('Choose the property to move to',1);
+  const tp=P(to),skip=[],go_=[];
+  sel.forEach(b=>{if(b.property_id==to)skip.push(b);else if(BL.some(x=>x.id!=b.id&&x.property_id==to&&ph10(x.buyer_phone)&&ph10(x.buyer_phone)==ph10(b.buyer_phone)))skip.push(b);else go_.push(b)});
+  if(!go_.length)return toast('All selected leads are already on '+to+' (same number). Nothing to move.',1);
+  if(!confirm('Move '+go_.length+' matched lead(s) to '+to+' · '+((tp||{}).project||'')+'?'+(skip.length?'\n'+skip.length+' will be skipped (same number already on '+to+').':'')))return;
+  for(let i=0;i<go_.length;i+=150){const ch=go_.slice(i,i+150);const {error}=await sb.from('buyer_leads').update({property_id:to}).in('id',ch.map(b=>b.id));if(error)return toast(error.message,1)}
+  const hs=go_.map(b=>({buyer_id:b.id,status:b.status||'New',note:'Matched lead moved: '+(b.property_id||'none')+' → '+to}));
+  for(let i=0;i<hs.length;i+=150){await sb.from('buyer_history').insert(hs.slice(i,i+150))}
+  go_.forEach(b=>{b.property_id=to;delete hist[b.id]});TSEL.clear();toast(go_.length+' moved to '+to+' ✅'+(skip.length?' · '+skip.length+' skipped':''));render()}
+function tCsv(rows,name){const c=['id','code','lead_date','property_id','source','listing_id','buyer_name','buyer_phone','status','requirement','remarks','assignees','created_at'];
+  const q_=v=>{v=v==null?'':Array.isArray(v)?v.join(';'):String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const t=[c.join(',')].concat(rows.map(r=>c.map(k=>q_(r[k])).join(','))).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+t],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+async function tRemove(){const sel=tSelM();if(!sel)return;const pids=[...new Set(sel.map(b=>b.property_id||'none'))];
+  if(!confirm('Remove '+sel.length+' matched lead(s) from '+pids.join(', ')+'?\n\nA backup file (CSV) will download first. Direct enquiries are not touched. This cannot be undone in the app.'))return;
+  tCsv(sel,'matched_removed_'+pids.join('-')+'_'+today()+'.csv');
+  for(let i=0;i<sel.length;i+=150){const ids=sel.slice(i,i+150).map(b=>b.id);const {error}=await sb.from('buyer_leads').delete().in('id',ids);if(error)return toast(error.message,1);
+    const s_=new Set(ids);BL=BL.filter(b=>!s_.has(b.id))}
+  TSEL.clear();toast(sel.length+' matched lead(s) removed ✅ Backup file downloaded');render()}
 async function tAssign(clear){
   const sel=tList().filter(x=>TSEL.has(tKey(x)));if(!sel.length)return toast('Select at least one item first',1);
   const ids=clear?[]:[...TEM];if(!clear&&!ids.length)return toast('Choose at least one person',1);
@@ -1366,13 +1391,18 @@ VIEW.team=()=>{
   return `<div class="sec">👥 Assign work</div>
   <div style="display:flex;gap:6px;margin-bottom:10px">${tab('buyer','Buyer leads',pb)}${tab('prop','Properties → RM',pp)}</div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip('none','Not assigned')}${chip('all','All')}${(EMP||[]).map(e=>chip(e.id,e.name||'Employee')).join('')}</div>
-  ${TK=='buyer'?`<select onchange="tProp(this.value)" style="margin-bottom:8px"><option value="">All properties</option>${PR.filter(p=>BL.some(b=>b.property_id==p.id)).sort((a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true})).map(p=>`<option value="${esc(p.id)}" ${TP==p.id?'selected':''}>${esc(p.id+' · '+(p.project||''))} (${BL.filter(b=>b.property_id==p.id).length})</option>`).join('')}</select>`:''}
+  ${TK=='buyer'?`<select onchange="tProp(this.value)" style="margin-bottom:8px"><option value="">All properties</option>${PR.filter(p=>BL.some(b=>b.property_id==p.id)).sort((a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true})).map(p=>`<option value="${esc(p.id)}" ${TP==p.id?'selected':''}>${esc(p.id+' · '+(p.project||''))} (${BL.filter(b=>b.property_id==p.id).length})</option>`).join('')}</select><select onchange="tMm(this.value)" style="margin-bottom:8px"><option value="">Direct + Matched</option><option value="matched" ${TMM=='matched'?'selected':''}>🔗 Matched only</option><option value="direct" ${TMM=='direct'?'selected':''}>Direct only</option></select>`:''}
   <input placeholder="Search (name, number, property name)" inputmode="search" value="${esc(q)}" oninput="q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{TSEL.clear();render();const i=$('#app input[inputmode=search]');if(i){i.focus();i.setSelectionRange(99,99)}},350)" style="margin-bottom:10px">
   <div class="card" style="position:sticky;top:0;z-index:20;padding:10px">
    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap"><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input id="tall" type="checkbox" style="width:20px;height:20px" ${l.length&&n==l.length?'checked':''} onchange="tAll(this.checked)"> Select all (${l.length})</label><span style="display:flex;gap:4px;align-items:center"><input id="tn" type="number" inputmode="numeric" placeholder="15" style="width:64px"><button type="button" onclick="tFirst()">Select first</button></span><b id="tcnt" style="margin-left:auto">${n} selected</b></div>
    <div class="mu" style="margin-bottom:4px">Give to (tap one or more):</div>
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${(EMP||[]).map(e=>`<button type="button" class="${TEM.has(e.id)?'p':''}" style="border-radius:99px;padding:7px 14px" onclick="tEm('${e.id}',this)">${esc(e.name||'Employee')}</button>`).join('')}</div>
-   <div style="display:flex;gap:8px"><button class="p" style="flex:1" onclick="tAssign(false)">Assign</button><button style="flex:1" onclick="tAssign(true)">Unassign</button></div></div>
+   <div style="display:flex;gap:8px"><button class="p" style="flex:1" onclick="tAssign(false)">Assign</button><button style="flex:1" onclick="tAssign(true)">Unassign</button></div>
+   ${TK=='buyer'?`<details style="margin-top:10px" ${TMM=='matched'?'open':''}><summary style="font-weight:700;cursor:pointer">🔗 Matched leads: move or remove</summary>
+   <div class="mu" style="margin:6px 0">Works only on Matched leads. Direct enquiries are never moved or removed here. To keep only a few: type 5, tap Select first, then Invert, then Remove.</div>
+   <div style="display:flex;gap:6px;margin-bottom:6px"><button type="button" onclick="tInv()">⇄ Invert selection</button></div>
+   <div style="display:flex;gap:6px;margin-bottom:6px"><select id="tmv" style="flex:1;min-width:0"><option value="">Move to property…</option>${PR.filter(p=>!isOff(p)).sort((a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true})).map(p=>`<option value="${esc(p.id)}">${esc(p.id+' · '+(p.project||''))}</option>`).join('')}</select><button type="button" class="p" onclick="tMove()">Move</button></div>
+   <button type="button" style="width:100%;color:#9b1c1c;border-color:#e8b4b4" onclick="tRemove()">🗑 Remove from property (backup downloads first)</button></details>`:''}</div>
   <div style="margin-top:10px">${l.slice(0,TLIM).map(row).join('')||'<div class="empty"><b>Nothing here</b></div>'}${l.length>TLIM?`<button style="width:100%;margin:6px 0" onclick="TLIM+=60;render()">Show more (${l.length-TLIM} left)</button>`:''}</div>
   <div class="sec">⚙️ Auto-assign rules</div>${ruleHtml('buyer','Buyer leads')}${ruleHtml('property','Deal closed (new properties)')}`;
 };
