@@ -690,7 +690,7 @@ function propForm(p){
 }
 async function saveProp(isNew){
   const K=['service_till','plan_amount','portal_status','owner_name','owner_phone','owner_phone2','project','bhk','ptype','address','locality','city','sqft','price','id_99acres','id_magicbricks','id_housing','date_added','tour_url','video_url','photos_url','reel_url','remarks','status'];
-  const dcOn=($('#pf_plan')||{}).value==DC_PLAN;K.push('plan');if(dcOn)K.push('carpet','furnishing','floor_no','total_floors');
+  const dcOn=($('#pf_plan')||{}).value==DC_PLAN;if(dcOn&&(/rent/i.test($('#pf_status').value)||(editP&&editP.intent=='Rent')))return toast('Direct Connect is only for sale properties',1);K.push('plan');if(dcOn)K.push('carpet','furnishing','floor_no','total_floors');
   const row={};K.forEach(k=>{const e=$('#pf_'+k);if(e){const x=e.value.trim();row[k]=x===''?null:x}});
   ['sqft','price','plan_amount','carpet'].forEach(k=>{if(row[k]!=null)row[k]=+row[k]||null});
   if(zUI()){const z=await zpVal('p',isNew);if(z.err){$('#pf_err').innerHTML=`<div class="warn">${esc(z.err)}</div>`;return}if(!z.keep){row.locality=z.locality;row.area_id=z.area_id||null}}
@@ -787,7 +787,7 @@ function dcItems(p){const d=dd(p),plot=/plot/i.test(p.ptype||'');
     ['info',plot?'Price and area':'Price, area, floor and furnishing',+p.price>0&&+(p.carpet||p.sqft)>0&&(plot||(has(p.floor_no)&&has(p.total_floors)&&has(p.furnishing)))],
     ['listing','At least one portal listing ID',[p.id_99acres,p.id_magicbricks,p.id_housing].some(has)],
     ['fee','Dates, plan fee and success fee',has(d.service_start)&&has(p.service_till)&&String(p.service_till).slice(0,10)>d.service_start&&+d.package_amount>0&&+d.success_fee>0],
-    ['avail','Property status is Available',/^available/i.test(p.status||'')]]}
+    ['avail','For sale: status is Available - Sale',/^available/i.test(p.status||'')&&!/rent/i.test(p.status||'')&&p.intent!='Rent']]}
 const dcReady=p=>dcItems(p).every(x=>x[2]);
 function dcState(p){const c=dcOf(p);return !c.live_at?['Not live','#eceff4','#475569']:c.paused_at?['Paused','#fff0d2','#92400e']:!dcReady(p)?['Live · fix needed','#fde4e4','#9b1c1c']:['Live','#dcf5e4','#14532d']}
 const dcTag=p=>{if(!isDC(p))return '';const s=dcState(p);return `<span class="pill" style="background:#dfe9ff;color:#1e3a8a">🤝 Direct Connect</span><span class="pill" style="background:${s[1]};color:${s[2]}">${s[0]}</span>`};

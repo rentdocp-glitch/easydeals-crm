@@ -505,6 +505,7 @@ function check(i){
   const miss=[];FIELDS.filter(f=>f.step==i).forEach(f=>{const req=f.req||(f.reqIf&&f.reqIf(D));const v=D[f.k];if(req&&(v==null||String(v).trim()==''||(Array.isArray(v)&&!v.length)))miss.push(f.lab)});
   if(i==0&&zOn()&&!D.zone_id)miss.push('Zone');
   if(i==0){if(D.owner_phone&&ph10(D.owner_phone).length!=10)miss.push('Mobile must be 10 digits');if(D.pincode&&!/^\d{6}$/.test(String(D.pincode).trim()))miss.push('Pin code must be 6 digits')}
+  if(i==3&&isDC(D)&&D.intent=='Rent')miss.push('Direct Connect is only for sale properties: choose another plan');
   if(i==3&&isDC(D)&&D.service_start&&D.service_till&&D.service_till<=D.service_start)miss.push('Service end must be after service start');
   if(i==3&&D.photo_mode=='Take now with camera'&&!DRIVE_URL)miss.push('Photos Drive setup is pending: "Professional shoot later" select');
   else if(i==3&&D.photo_mode=='Take now with camera'&&PH.length<5)miss.push('At least 5 photos ('+PH.length+' chuni)');
