@@ -2019,9 +2019,9 @@ var PQ='';
 function pPortals(p){var live=[];String(p.portal_status||'').split('|').forEach(function(x){var m=x.split(':');if(m.length>1&&/^\s*live/i.test(m[1]))live.push(m[0].trim())});
   return live.length?'<div style="margin:6px 0">'+live.map(function(x){return '<span style="background:#e0f5e6;color:#1b6b34;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:600;margin-right:4px">'+esc(x)+' ✓ Live</span>'}).join('')+'</div>':''}
 function pCard(p){var ow=ph10(p.owner_phone),n=WAENQ[p.id]||0;
-  return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><b style="color:#0f5a28">👤 '+esc(p.owner_name||'Owner ?')+'</b><div style="font-weight:700">'+esc(p.id)+' · '+esc(p.project||'-')+'</div></div><div style="text-align:right"><div style="font-size:22px;font-weight:800;color:#1e3a8a">'+n+'</div><div class="mu" style="font-size:11px">buyer leads</div></div></div>'+
+  return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><b style="color:#0f5a28">👤 '+esc(p.owner_name||'Owner ?')+'</b><div style="font-weight:700">'+esc(p.id)+' · '+esc(p.project||'-')+'</div>'+(p.plan=='Direct Connect'?'<span style="background:#dfe9ff;color:#1e3a8a;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700">🤝 Direct Connect</span>':'')+'</div><div style="text-align:right"><div style="font-size:22px;font-weight:800;color:#1e3a8a">'+n+'</div><div class="mu" style="font-size:11px">buyer leads</div></div></div>'+
    '<div class="mu">'+esc([p.bhk,p.locality].filter(Boolean).join(' · '))+(p.price?' · '+rs(p.price):'')+'</div>'+pPortals(p)+
-   '<div class="acts" style="margin-top:6px">'+(ow?'<a class="btn" href="tel:'+ow+'">📞 Owner call</a><button type="button" onclick="waSheet(\'prop\',\''+esc(p.id)+'\')">💬 WhatsApp</button>':'<span class="mu er">Owner mobile missing</span>')+'<button type="button" onclick="waLeads(\''+esc(p.id)+'\')">📤 Send leads</button></div></div>'}
+   '<div class="acts" style="margin-top:6px">'+(ow?'<a class="btn" href="tel:'+ow+'">📞 Owner call</a><button type="button" onclick="waSheet(\'prop\',\''+esc(p.id)+'\')">💬 WhatsApp</button>':'<span class="mu er">Owner mobile missing</span>')+(p.plan=='Direct Connect'?'':'<button type="button" onclick="waLeads(\''+esc(p.id)+'\')">📤 Send leads</button>')+'</div></div>'}
 var PV='mine';
 function pList(){var q=PQ.toLowerCase().trim(),d=PQ.replace(/\D/g,''),me=(typeof ME!=='undefined'&&ME)?ME.id:'';
   var l=WAPR.filter(function(p){return !isSold(p)}).filter(function(p){return PV=='all'||(p.assignees||[]).indexOf(me)>-1}).filter(function(p){return !q||[p.id,p.project,p.locality,p.owner_name].join(' ').toLowerCase().indexOf(q)>-1||(d.length>=4&&(ph10(p.owner_phone).indexOf(d)>-1||ph10(p.owner_phone2).indexOf(d)>-1))});
@@ -2035,6 +2035,7 @@ VIEW['telecaller:props']=VIEW['fe:props']=async function(){
   return '<div class="card"><b>🏢 Properties</b> <span class="mu">· owner calls and reports</span></div>'+pChips()+'<input id="pq" type="search" placeholder="Search owner, ED-ID, project, area or number" value="'+esc(PQ)+'" oninput="waPq(this.value)" style="margin-bottom:10px"><div id="pl">'+pList()+'</div>'};
 window.waLeads=async function(pid){
   try{toast('Loading…');await loadData();var p=P(pid);if(!p)return toast('Property not found',1);
+   if(p.plan=='Direct Connect')return toast('Not for Direct Connect properties: buyer numbers are shared only after the buyer agrees',1);
    var r=await sb.rpc('prop_leads',{pid:pid});if(r.error)return toast(r.error.message,1);var ls=r.data||[];
    var fd=function(x){try{return new Date(x).toLocaleDateString('en-IN',{day:'2-digit',month:'short'})}catch(e){return ''}};
    var nm=first(p.owner_name)||'Sir/Madam',loc=[p.bhk,p.locality].filter(Boolean);

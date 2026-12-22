@@ -476,7 +476,7 @@ const VIEW={};
 const PORT=[['99acres','id_99acres','99acres'],['Magicbricks','id_magicbricks','MB'],['Housing','id_housing','Housing'],['Social','id_social','Social Media'],['Platform','id_platform','Easy Deals Platform']];
 function pStat(p,name,idk){return ['live','✓ Live','Posted on all portals']}
 const portalRow=p=>`<div class="pt">${PORT.map(([n,k,lab])=>{const [c,txt,ti]=pStat(p,n,k);return `<span class="ps ${c}" title="${esc(ti)}">${lab} ${txt}</span>`}).join('')}</div>`;
-const ownerActs=p=>{const ow=ph10(p.owner_phone),o2=ph10(p.owner_phone2);return ow?`<div class="oacts" onclick="event.stopPropagation()"><a class="c" href="tel:${ow}">📞 Owner call</a><a class="w" target="_blank" rel="noopener" href="https://wa.me/91${ow}">WhatsApp</a><a class="c omb" href="javascript:void(0)" onclick="oaMore(this)">More ▾</a></div><div class="oacts oamore" onclick="event.stopPropagation()" style="display:none">${o2?'<a class="c" href="tel:'+o2+'">Call 2</a><a class="w" target="_blank" rel="noopener" href="https://wa.me/91'+o2+'">WhatsApp 2</a>':''}<a class="w" href="javascript:void(0)" onclick="ownerLeads('${esc(p.id)}')">📤 Send leads</a><a class="w" href="javascript:void(0)" onclick="invOpen('${esc(p.id)}')">🧾 Invoice</a><a class="w" href="javascript:void(0)" onclick="ownerUpd('${esc(p.id)}')">📊 Owner update</a></div>`:'<div class="mu er" style="margin-top:6px">Owner mobile is missing · add it from Edit</div>'};
+const ownerActs=p=>{const ow=ph10(p.owner_phone),o2=ph10(p.owner_phone2);return ow?`<div class="oacts" onclick="event.stopPropagation()"><a class="c" href="tel:${ow}">📞 Owner call</a><a class="w" target="_blank" rel="noopener" href="https://wa.me/91${ow}">WhatsApp</a><a class="c omb" href="javascript:void(0)" onclick="oaMore(this)">More ▾</a></div><div class="oacts oamore" onclick="event.stopPropagation()" style="display:none">${o2?'<a class="c" href="tel:'+o2+'">Call 2</a><a class="w" target="_blank" rel="noopener" href="https://wa.me/91'+o2+'">WhatsApp 2</a>':''}${isDC(p)?'':`<a class="w" href="javascript:void(0)" onclick="ownerLeads('${esc(p.id)}')">📤 Send leads</a>`}<a class="w" href="javascript:void(0)" onclick="invOpen('${esc(p.id)}')">🧾 Invoice</a><a class="w" href="javascript:void(0)" onclick="ownerUpd('${esc(p.id)}')">📊 Owner update</a></div>`:'<div class="mu er" style="margin-top:6px">Owner mobile is missing · add it from Edit</div>'};
 function oaMore(a){const m=a.closest('.oacts').nextElementSibling;const open=m.style.display=='none';m.style.display=open?'flex':'none';a.textContent=open?'Less ▴':'More ▾'}
 const stPills=arr=>{const c=countBy(arr,'status');return BST.filter(s=>c[s]).map(s=>pill(s,c[s])).join('')};
 function missedCard(){if(!CE.length)return '';return `<div class="card" style="border:2px solid #d97706;background:#fff8ec"><b>❗ Missed calls · call back (${CE.length})</b>${CE.slice(0,10).map(c=>`<div class="lr"><span><b>${esc(c.title||c.phone)}</b><br><span class="mu">${esc(String(c.detail||'').split('\n')[0])} · ${dtime(c.at)}</span></span><span style="display:flex;gap:6px;align-items:center"><a class="btn cl" href="tel:${esc(c.phone)}">📞</a><button onclick="cbDone(${c.id})">✔</button></span></div>`).join('')}</div>`}
@@ -598,7 +598,7 @@ VIEW.props=()=>{
   ${list.map(({p,l})=>`<div class="card lc" onclick="openP='${esc(p.id)}';render();scrollTo(0,0)" style="cursor:pointer">
     <div class="row"><div style="flex:1;min-width:0"><div class="own">👤 <b>${esc(p.owner_name||'Owner ?')}</b><span class="ob">✅ Deal Closed Owner</span></div><div class="nm" style="font-size:15px">${esc(p.id)} · ${esc(p.project||'-')}</div></div><div style="text-align:right"><div class="big">${l.length}</div><div class="mu" style="font-size:11px">buyer leads</div></div></div>
     <div class="mu">${esc(p.bhk||'')} · ${esc(p.locality||'')} ${p.price?'· '+rs(p.price):''} ${isSold(p)?'· <b class="er">'+esc(p.status)+'</b>':isOff(p)?'· <b class="wr">'+esc(p.status)+'</b>'+((p.details||{}).recheck_date?' · ⏰ '+esc(p.details.recheck_date):''):''}</div>
-    <div>${stPills(l)}</div>${portalRow(p)}${ownerActs(p)}</div>`).join('')||(bHits.length?'':'<div class="empty"><div class="ei">🏢</div><b>No owner found for this name/number</b></div>')}
+    ${isDC(p)?`<div>${dcTag(p)}</div>`:''}<div>${stPills(l)}</div>${portalRow(p)}${ownerActs(p)}</div>`).join('')||(bHits.length?'':'<div class="empty"><div class="ei">🏢</div><b>No owner found for this name/number</b></div>')}
   ${bHits.length?`<div class="sec">🧑 This number is in buyer leads (${bHits.length})</div>`+bHits.slice(0,20).map(b=>bCard(b,repeats())).join(''):''}`;
 };
 function propDetail(p){
@@ -610,9 +610,9 @@ function propDetail(p){
   <div class="card"><div class="row"><div><div class="nm" style="font-size:19px;font-weight:800">${esc(p.id)} · ${esc(p.project||'')}</div><div class="mu">${esc(p.bhk||'')} · ${esc(p.ptype||'')} · ${p.sqft?esc(p.sqft)+' sqft · ':''}${rs(p.price)} · ${esc(p.status||'')}</div></div><button onclick="editP=Object.assign({},P('${esc(p.id)}'));render()">✏️ Edit</button></div>
    <div class="own" style="margin-top:10px">👤 <b>${esc(p.owner_name||'Owner ?')}</b><span class="ob">✅ Deal Closed Owner</span></div><div> ${ow?`<a href="tel:${ow}">${esc(p.owner_phone)}</a> <a class="wa" target="_blank" href="https://wa.me/91${ow}">WhatsApp</a>${ph10(p.owner_phone2)?' &nbsp;|&nbsp; <a href="tel:'+ph10(p.owner_phone2)+'">'+esc(p.owner_phone2)+'</a> <a class="wa" target="_blank" href="https://wa.me/91'+ph10(p.owner_phone2)+'">WhatsApp 2</a>':''}`:'<span class="er">mobile number is missing</span>'}</div>
    <div class="mu" style="margin-top:4px">${esc(p.address||p.locality||'')}</div>
-   ${portalRow(p)}<div class="mu" style="margin-top:4px">${esc([p.id_99acres&&'99: '+p.id_99acres,p.id_magicbricks&&'MB: '+p.id_magicbricks,p.id_housing&&'HS: '+p.id_housing].filter(Boolean).join(' · '))}</div>
+   ${isDC(p)?`<div>${dcTag(p)}</div>`:''}${portalRow(p)}<div class="mu" style="margin-top:4px">${esc([p.id_99acres&&'99: '+p.id_99acres,p.id_magicbricks&&'MB: '+p.id_magicbricks,p.id_housing&&'HS: '+p.id_housing].filter(Boolean).join(' · '))}</div>
    <div class="acts">${links||'<span class="mu">Tour / video link not added yet · add via Edit</span>'}</div>
-   ${svcHtml(p)}
+   ${dcCard(p)}${svcHtml(p)}
    <div class="acts"><button class="p" onclick="welcomeMsg('${esc(p.id)}')">🎉 Welcome message${(p.details||{}).welcome_at?' ✓':''}</button><button class="g" onclick="ownerReport('${esc(p.id)}')">📤 Send report to owner</button><button class="p" onclick="sendPitch('${esc(p.id)}')">🏡 Buyer message</button></div></div>
   <div class="grid"><div class="card stat"><div class="mu">Total leads</div><b>${l.length}</b></div><div class="card stat"><div class="mu">Pending</div><b>${l.filter(b=>PEND.includes(b.status)).length}</b></div><div class="card stat"><div class="mu">Site visits</div><b>${(sc['Site Visit Scheduled']||0)+(sc['Site Visit Done']||0)}</b></div><div class="card stat"><div class="mu">Portal</div><div style="font-size:13px;margin-top:4px">${Object.entries(src).map(([k,v])=>esc(k)+' '+v).join(' · ')||'-'}</div></div></div>
   <div class="sec">Buyer leads (${l.length})</div>
@@ -672,7 +672,12 @@ function propForm(p){
   <div><label>📍 Google Maps location link (for the site visit message)</label><input id="pf_maps" value="${esc((p.details||{}).maps||'')}" placeholder="In Maps: property → Share → Copy link"></div>
   ${isNew?'':`<div class="sec">📷 Photos & videos (gallery)</div><div class="mu">Upload here. Make a short link and save it below; buyers get it in the property message. Max 50 MB per file.</div><input id="mfile" type="file" multiple accept="image/*,video/*"><div style="display:flex;gap:8px;margin:6px 0"><button type="button" onclick="mUpl('${esc(p.id)}')">⬆️ Upload</button><button type="button" onclick="mCopy('${esc(p.id)}')">🔗 Copy long link</button><span id="mst" class="mu"></span></div><div id="mlist"></div><label>Short link for buyers (tinyurl)</label><div style="display:flex;gap:8px"><input id="mshort" value="${esc((p.details||{}).gallery_url||'')}" placeholder="https://tinyurl.com/..."><button type="button" onclick="mShort('${esc(p.id)}')">Save</button></div><div class="mu">Buyers only get this short link. Without it, the gallery line is not added to their message.</div><img src="x" style="display:none" onerror="mList('${esc(p.id)}');this.remove()">`}
   <div class="sec">📅 Service & Fees</div>
-  <div class="f2"><div><label>Service start</label><input id="pf_svc_start" type="date" value="${esc(dd(p).service_start||'')}"></div>${f('service_till','Service end','date')}</div>
+  <div><label>Plan</label><select id="pf_plan" onchange="pfPlan()"><option value="">Not set</option>${PLANS.concat(p.plan&&!PLANS.includes(p.plan)?[p.plan]:[]).map(x=>`<option ${p.plan==x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+  <div id="pf_dcx" style="display:${isDC(p)?'block':'none'};border:2px solid #c9d8f7;border-radius:12px;padding:10px;margin:8px 0"><b>🤝 Direct Connect details</b><div class="mu">Used in the message to buyers.</div>
+   <div class="f2">${f('carpet','Carpet area (sq ft)','number')}${f('furnishing','Furnishing')}</div>
+   <div class="f2">${f('floor_no','Floor')}${f('total_floors','Total floors')}</div>
+   ${[0,1,2].map(i=>`<div><label>Fact ${i+1} (optional)</label><input id="pf_fact${i}" value="${esc((dd(p).facts||[])[i]||'')}" placeholder="${['e.g. 1 covered parking','e.g. East facing','e.g. Lift and power backup'][i]}"></div>`).join('')}</div>
+  <div class="f2"><div><label>Service start</label><input id="pf_svc_start" onchange="pfStart()" type="date" value="${esc(dd(p).service_start||'')}"></div>${f('service_till','Service end','date')}</div>
   <div class="f2"><div><label>Package total (₹)</label><input id="pf_pkg" type="number" value="${esc(dd(p).package_amount||'')}" placeholder="e.g. 35400"></div>${f('plan_amount','Down payment received (₹)','number')}</div>
   <div class="f2"><div><label>Success fee (₹)</label><input id="pf_sfee" type="number" value="${esc(dd(p).success_fee||'')}" placeholder="e.g. 11800"></div><div></div></div>
   <div class="sec">🔗 Portal listing links (for the welcome message)</div>
@@ -685,11 +690,12 @@ function propForm(p){
 }
 async function saveProp(isNew){
   const K=['service_till','plan_amount','portal_status','owner_name','owner_phone','owner_phone2','project','bhk','ptype','address','locality','city','sqft','price','id_99acres','id_magicbricks','id_housing','date_added','tour_url','video_url','photos_url','reel_url','remarks','status'];
+  const dcOn=($('#pf_plan')||{}).value==DC_PLAN;K.push('plan');if(dcOn)K.push('carpet','furnishing','floor_no','total_floors');
   const row={};K.forEach(k=>{const e=$('#pf_'+k);if(e){const x=e.value.trim();row[k]=x===''?null:x}});
-  ['sqft','price','plan_amount'].forEach(k=>{if(row[k]!=null)row[k]=+row[k]||null});
+  ['sqft','price','plan_amount','carpet'].forEach(k=>{if(row[k]!=null)row[k]=+row[k]||null});
   if(zUI()){const z=await zpVal('p',isNew);if(z.err){$('#pf_err').innerHTML=`<div class="warn">${esc(z.err)}</div>`;return}if(!z.keep){row.locality=z.locality;row.area_id=z.area_id||null}}
   {const m=($('#pf_maps')||{}).value;if(m!=null){const old=(!isNew&&editP&&editP.details)||{},g=id=>(($('#'+id)||{}).value||'').trim()||null;
-    row.details=Object.assign({},old,{maps:m.trim()||null,service_start:g('pf_svc_start'),success_fee:+g('pf_sfee')||null,package_amount:+g('pf_pkg')||null,url_99acres:g('pf_u99'),url_magicbricks:g('pf_umb'),url_housing:g('pf_uhs'),status_note:g('pf_snote'),recheck_date:g('pf_srecheck')})}}
+    row.details=Object.assign({},old,{maps:m.trim()||null,service_start:g('pf_svc_start'),success_fee:+g('pf_sfee')||null,package_amount:+g('pf_pkg')||null,url_99acres:g('pf_u99'),url_magicbricks:g('pf_umb'),url_housing:g('pf_uhs'),status_note:g('pf_snote'),recheck_date:g('pf_srecheck')});if(dcOn)row.details.facts=[0,1,2].map(i=>g('pf_fact'+i)).filter(Boolean)}}
   const id=isNew?$('#pf_id').value.trim().toUpperCase():editP.id;
   if(!id||!row.project){$('#pf_err').innerHTML='<div class="warn">Property ID and project name are required.</div>';return}
   if(isNew){
@@ -765,6 +771,43 @@ const daysTo=x=>x?Math.round((new Date(String(x).slice(0,10)+'T00:00:00')-new Da
 const isRenew=p=>{const n=daysTo(p.service_till);return !isOff(p)&&n!=null&&n<=15&&n>=-30};
 const feeDue=p=>isSoldED(p)&&dd(p).sf_status!='paid';
 const inr=n=>'₹'+Number(n||0).toLocaleString('en-IN');
+
+/* ---------- Direct Connect plan + go-live checklist ----------
+   Only properties whose plan is "Direct Connect" use this. State is kept in details.dc: {yes_at, live_at, paused_at}.
+   Nothing here sends any message; the automatic system will read live_at / paused_at later. */
+const DC_PLAN='Direct Connect',DC_FEE=4999,DC_SF=15000,DC_MONTHS=2;
+const isDC=p=>!!p&&p.plan==DC_PLAN;
+const dcOf=p=>dd(p).dc||{};
+// 23 Dec -> 22 Feb. If the month is shorter (31 Dec), the last day of that month is used.
+const dcEnd=s=>{const [y,m,d]=String(s||'').split('-').map(Number);if(!y||!m||!d)return '';const last=new Date(Date.UTC(y,m-1+DC_MONTHS+1,0)).getUTCDate();return new Date(Date.UTC(y,m-1+DC_MONTHS,d>last?last:d-1)).toISOString().slice(0,10)};
+const has=v=>v!=null&&String(v).trim()!=='';
+function dcItems(p){const d=dd(p),plot=/plot/i.test(p.ptype||'');
+  return [['yes','Owner said YES to sharing the number',!!dcOf(p).yes_at],
+    ['phone','Owner WhatsApp number (10 digits)',ph10(p.owner_phone).length==10],
+    ['info',plot?'Price and area':'Price, area, floor and furnishing',+p.price>0&&+(p.carpet||p.sqft)>0&&(plot||(has(p.floor_no)&&has(p.total_floors)&&has(p.furnishing)))],
+    ['listing','At least one portal listing ID',[p.id_99acres,p.id_magicbricks,p.id_housing].some(has)],
+    ['fee','Dates, plan fee and success fee',has(d.service_start)&&has(p.service_till)&&String(p.service_till).slice(0,10)>d.service_start&&+d.package_amount>0&&+d.success_fee>0],
+    ['avail','Property status is Available',/^available/i.test(p.status||'')]]}
+const dcReady=p=>dcItems(p).every(x=>x[2]);
+function dcState(p){const c=dcOf(p);return !c.live_at?['Not live','#eceff4','#475569']:c.paused_at?['Paused','#fff0d2','#92400e']:!dcReady(p)?['Live · fix needed','#fde4e4','#9b1c1c']:['Live','#dcf5e4','#14532d']}
+const dcTag=p=>{if(!isDC(p))return '';const s=dcState(p);return `<span class="pill" style="background:#dfe9ff;color:#1e3a8a">🤝 Direct Connect</span><span class="pill" style="background:${s[1]};color:${s[2]}">${s[0]}</span>`};
+function dcCard(p){if(!isDC(p))return '';const c=dcOf(p),it=dcItems(p),n=it.filter(x=>!x[2]).length,id=esc(p.id),facts=(dd(p).facts||[]).filter(has).length;
+  return `<div class="card" id="dccard" style="margin:10px 0 0;border:2px solid #c9d8f7"><div class="row"><b>🤝 Go live checklist</b><span class="pill" style="background:${n?'#fff0d2':'#dcf5e4'};color:${n?'#92400e':'#14532d'}">${n?n+' pending':'All done'}</span></div>
+  ${it.map(x=>`<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span>${x[2]?'✅':'❌'}</span><span style="flex:1">${x[1]}${x[0]=='yes'&&c.yes_at?` <span class="mu">· ${dmy(c.yes_at)}</span>`:''}</span>${x[0]=='yes'?`<button onclick="dcYes('${id}',${x[2]?0:1})">${x[2]?'Undo':'Owner replied YES'}</button>`:x[2]?'':`<button onclick="editP=Object.assign({},P('${id}'));render();scrollTo(0,0)">Fill</button>`}</div>`).join('')}
+  <div class="mu" style="margin-top:8px">Optional: tour link ${has(p.tour_url)?'✅':'(empty)'} · facts ${facts}/3. Without them buyers get the short message.</div>
+  <div class="acts">${!c.live_at?`<button class="g" ${n?'disabled style="opacity:.45"':''} onclick="dcLive('${id}')">Go live</button>`:c.paused_at?`<button class="g" onclick="dcPause('${id}',0)">▶️ Resume enquiries</button>`:`<button onclick="dcPause('${id}',1)">⏸ Pause new enquiries</button>`}</div>
+  <div class="mu">${c.live_at?`Live since ${dmy(c.live_at)}${c.paused_at?' · paused '+dmy(c.paused_at):''}. `:''}Automatic messages are not switched on yet. This only marks the property as ready.</div></div>`}
+const dcSet=(p,x)=>pDet(p,{dc:Object.assign({},dcOf(p),x)});
+async function dcYes(id,on){const p=P(id);if(on&&!confirm('Has the owner replied YES on WhatsApp?'))return;if(await dcSet(p,{yes_at:on?new Date().toISOString():null}))toast(on?'Owner YES saved ✅':'Owner YES removed');render()}
+async function dcLive(id){const p=P(id);if(!dcReady(p))return toast('Complete the checklist first',1);if(await dcSet(p,{live_at:new Date().toISOString(),paused_at:null}))toast('Property is marked live ✅');render()}
+async function dcPause(id,on){const p=P(id);if(!on&&!dcReady(p))return toast('Complete the checklist first',1);if(await dcSet(p,{paused_at:on?new Date().toISOString():null}))toast(on?'Paused':'Resumed ✅');render()}
+/* edit form: plan picker. Fee and dates are filled only where empty; the fee can be changed. */
+const PLANS=[DC_PLAN,'Platinum','Premium','All in One','Other'];
+function pfPlan(){const s=$('#pf_plan'),on=s.value==DC_PLAN,old=(editP&&editP.id&&editP.plan)||'';
+  if(on&&editP&&editP.id&&old!=DC_PLAN&&!confirm('This is an existing property. Old owners stay on their old plan. Change it to Direct Connect?')){s.value=old;return pfPlan()}
+  $('#pf_dcx').style.display=on?'block':'none';if(!on)return;
+  const set=(i,v)=>{const e=$('#'+i);if(e&&!e.value)e.value=v};set('pf_pkg',DC_FEE);set('pf_sfee',DC_SF);set('pf_svc_start',today());set('pf_service_till',dcEnd($('#pf_svc_start').value))}
+function pfStart(){if($('#pf_plan').value==DC_PLAN)$('#pf_service_till').value=dcEnd($('#pf_svc_start').value)}
 async function pDet(p,extra){const d=Object.assign({},dd(p),extra);p.details=d;const {error}=await sb.from('properties').update({details:d}).eq('id',p.id);if(error)toast(error.message,1);return !error}
 function svcHtml(p){const d=dd(p),n=daysTo(p.service_till);
   const svc=p.service_till?`<div class="mu" style="margin-top:6px">📅 Service: ${dmy(d.service_start)||'?'} → ${dmy(p.service_till)} ${n==null?'':n<0?`<b class="er">· ${-n} days ago (ended)</b>`:n<=15?`<b class="wr">· ${n} days left (renewal)</b>`:`· ${n} days left`}</div>`:'<div class="mu" style="margin-top:6px">📅 Service date not filled · fill via Edit</div>';
@@ -797,7 +840,11 @@ End Date: ${dmy(p.service_till)||'__/__/____'}
 *🔗 Your Property is Live On:*
 ${L.map((x,i)=>`${i+1}) *${x[1]}:* ${x[0]}`).join('\n\n')}
 
-📌 *Service Information*
+${isDC(p)?`🤝 *How Direct Connect Works*
+
+When a buyer asks for your contact, we share your number with them and send you their name and number on WhatsApp. You speak with buyers, arrange visits and negotiate directly. Reply PAUSE at any time to stop new enquiries.
+
+`:''}📌 *Service Information*
 
 The amount paid is a Service Activation Fee, covering property onboarding, documentation, account setup and marketing activities across various platforms.
 
@@ -807,9 +854,9 @@ The amount paid is a Service Activation Fee, covering property onboarding, docum
 Easydeals provides professional property marketing and lead-generation services. However, the final sale depends on market conditions, pricing and buyer interest.
 
 💰 *Success Fee:*
-A Success Fee of ${d.success_fee?inr(d.success_fee):'₹______'} (inclusive of applicable taxes) will be payable only after the successful sale of the property facilitated during the service period.
+A Success Fee of ${d.success_fee?inr(d.success_fee):'₹______'}${isDC(p)?'':' (inclusive of applicable taxes)'} ${isDC(p)?'will be payable only if the property is sold to a buyer introduced by Easy Deals.':'will be payable only after the successful sale of the property facilitated during the service period.'}
 
-✅ No Success Fee will be payable if the property is not sold.
+✅ No Success Fee will be payable if the property is not sold${isDC(p)?', or if it is sold to a buyer you found yourself':''}.
 
 📩 For any discrepancy in property details or listing links, please inform us within 48 hours of receiving this message.
 
@@ -1294,7 +1341,8 @@ function ownerUpd(id,k){
 function ouWa(ow){var m=document.getElementById('oumsg').value;if(!ow)return;window.open('https://wa.me/91'+ow+'?text='+encodeURIComponent(m),'_blank')}
 function ouCp(){var e=document.getElementById('oumsg');e.select();try{document.execCommand('copy')}catch(x){}}
 function swapOw(){const a=$('#pf_owner_phone'),b=$('#pf_owner_phone2');if(!a||!b)return;const x=a.value;a.value=b.value;b.value=x}
-function ownerLeads(id){OLM={id,full:true};olShow()}
+// Direct Connect: a buyer's number goes to the owner only after that buyer agrees, so the full list is never sent.
+function ownerLeads(id){if(isDC(P(id)))return toast('Not for Direct Connect properties: buyer numbers are shared only after the buyer agrees',1);OLM={id,full:true};olShow()}
 function olShow(){
   let o=document.getElementById('olm');if(!o){o=document.createElement('div');o.id='olm';o.style.cssText='position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center';document.body.appendChild(o)}
   if(!OLM){o.remove();return}

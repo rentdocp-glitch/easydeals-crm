@@ -356,6 +356,16 @@ function toast(m,e){const t=$('#toast');t.textContent=m;t.className=e?'err':'';t
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const plusDays=n=>{const d=new Date(Date.now()+n*864e5);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const lakh=v=>{v=parseFloat(v);return v?Math.round(v*1e5):null};
+/* ---------- Direct Connect plan ---------- */
+const DC_PLAN='Direct Connect',DC_FEE=4999,DC_SF=15000,DC_MONTHS=2;
+const isDC=d=>d.plan==DC_PLAN;
+// 23 Dec -> 22 Feb. If the month is shorter (31 Dec), the last day of that month is used.
+const dcEnd=s=>{const [y,m,d]=String(s||'').split('-').map(Number);if(!y||!m||!d)return '';const last=new Date(Date.UTC(y,m-1+DC_MONTHS+1,0)).getUTCDate();return new Date(Date.UTC(y,m-1+DC_MONTHS,d>last?last:d-1)).toISOString().slice(0,10)};
+function dcPlan(was){
+  if(isDC(D)&&was!=DC_PLAN){D.package_amount=DC_FEE;D.success_fee=DC_SF;D.service_start=today();D.service_till=dcEnd(D.service_start)}
+  else if(!isDC(D)&&was==DC_PLAN){D.package_amount='';D.success_fee='';delete D.service_start;D.service_till=plusDays(90)}
+}
+function dcStart(){D.service_till=dcEnd(D.service_start);saveDraft();const y=scrollY;render();scrollTo(0,y)}
 const rs=n=>{n=+n;if(!n)return '';return n>=1e7?'₹'+(n/1e7).toFixed(2).replace(/\.?0+$/,'')+' Cr':'₹'+(n/1e5).toFixed(2).replace(/\.?0+$/,'')+' Lakh'};
 
 /* ---------- form definition ---------- */
@@ -409,9 +419,10 @@ const STEPS=[
  {title:'Photos and Plan',f:[
   C('photo_mode','Photos',['Take now with camera','Professional shoot later'],{req:1}),
   {photos:1},
-  C('plan','Plan',['Platinum','Premium','All in One','Other'],{req:1}),
+  C('plan','Plan',['Direct Connect','Platinum','Premium','All in One','Other'],{req:1}),
   {row:[T('package_amount','Package total (₹)',{req:1,type:'number',ph:'e.g. 35400'}),T('plan_amount','Down payment received (₹)',{req:1,type:'number',ph:'e.g. 17700'})]},
-  {row:[T('success_fee','Success fee (₹)',{type:'number',ph:'e.g. 11800'}),T('service_till','Service valid till',{type:'date',defFn:()=>plusDays(90)})]},
+  {showIf:isDC,row:[T('service_start','Service start',{type:'date',reqIf:isDC,chg:'dcStart()'})]},
+  {row:[T('success_fee','Success fee (₹)',{type:'number',ph:'e.g. 11800',reqIf:isDC}),T('service_till','Service valid till',{type:'date',reqIf:isDC,defFn:()=>plusDays(90)})]},
   C('payment_mode','Payment mode',['UPI','Cash','Cheque','Other'],{req:1}),
   T('payment_details','Transaction / cheque detail',{ph:'UPI ref, cheque no., bank'}),
   T('remarks','Anything else',{area:1}),
@@ -469,7 +480,7 @@ function fieldHtml(f){
   const req=f.req||(f.reqIf&&f.reqIf(D));const lab=`<div class="q">${esc(f.lab)}${req?' <em>*</em>':''}</div>`;
   if(f.t=='chips'){const cur=D[f.k];return lab+`<div class="cs">${f.opts.map(o=>{const on=f.multi?(cur||[]).includes(o):cur==o;return `<button type="button" class="${on?'on':''}" onclick="pick('${f.k}',${JSON.stringify(o).replace(/"/g,'&quot;')})">${esc(o)}</button>`}).join('')}</div>`}
   const v=esc(D[f.k]==null?'':D[f.k]);
-  return lab+(f.area?`<textarea rows="2" oninput="D['${f.k}']=this.value;saveDraft()" placeholder="${esc(f.ph||'')}">${v}</textarea>`:`<input ${f.type?`type="${f.type}"`:''} ${f.type=='tel'||f.type=='number'?'inputmode="numeric"':''} value="${v}" placeholder="${esc(f.ph||'')}" oninput="D['${f.k}']=this.value;saveDraft()">`);
+  return lab+(f.area?`<textarea rows="2" oninput="D['${f.k}']=this.value;saveDraft()" placeholder="${esc(f.ph||'')}">${v}</textarea>`:`<input ${f.type?`type="${f.type}"`:''} ${f.type=='tel'||f.type=='number'?'inputmode="numeric"':''} value="${v}" placeholder="${esc(f.ph||'')}" oninput="D['${f.k}']=this.value;saveDraft()"${f.chg?` onchange="${f.chg}"`:''}>`);
 }
 function render(){
   if(DONE)return showDone();
@@ -479,6 +490,7 @@ function render(){
   ${LEAD&&LEAD.name?`<div class="mu" style="margin:2px">From owner lead: ${esc(LEAD.name)} · ${esc(LEAD.phone||'')}</div>`:''}
   ${s.opt?'<div class="mu" style="margin:4px 2px">Jitfill whatever you know. All of this is optional.</div>':''}<div class="card" style="margin-top:10px">`;
   s.f.forEach(x=>{
+    if(x.showIf&&!x.showIf(D))return;
     if(x.row)h+=`<div class="g2">${x.row.map(y=>`<div>${fieldHtml(y)}</div>`).join('')}</div>`;
     else if(x.row3)h+=`<div class="g3">${x.row3.map(y=>`<div>${fieldHtml(y)}</div>`).join('')}</div>`;
     else if(x.photos&&!DRIVE_URL&&D.photo_mode=='Take now with camera')h+=`<div class="err">Photos will now go to Google Drive. Its setup is pending, until then <b>"Professional shoot later"</b> select.</div>`;
@@ -488,11 +500,12 @@ function render(){
   h+=`</div><div id="er"></div><div class="bar">${step?'<button onclick="go(-1)">← Peeche</button>':''}<button class="p" onclick="${step<3?'go(1)':'submit()'}">${step<3?'Aage →':'✅ Save'}</button></div>`;
   $('#app').innerHTML=h;
 }
-function pick(k,o){const f=FIELDS.find(x=>x.k==k);if(f.multi){const a=D[k]||[];D[k]=a.includes(o)?a.filter(x=>x!=o):a.concat(o)}else D[k]=D[k]==o&&!f.req?null:o;saveDraft();const y=scrollY;render();scrollTo(0,y)}
+function pick(k,o){const f=FIELDS.find(x=>x.k==k),was=D[k];if(f.multi){const a=D[k]||[];D[k]=a.includes(o)?a.filter(x=>x!=o):a.concat(o)}else D[k]=D[k]==o&&!f.req?null:o;if(k=='plan')dcPlan(was);saveDraft();const y=scrollY;render();scrollTo(0,y)}
 function check(i){
   const miss=[];FIELDS.filter(f=>f.step==i).forEach(f=>{const req=f.req||(f.reqIf&&f.reqIf(D));const v=D[f.k];if(req&&(v==null||String(v).trim()==''||(Array.isArray(v)&&!v.length)))miss.push(f.lab)});
   if(i==0&&zOn()&&!D.zone_id)miss.push('Zone');
   if(i==0){if(D.owner_phone&&ph10(D.owner_phone).length!=10)miss.push('Mobile must be 10 digits');if(D.pincode&&!/^\d{6}$/.test(String(D.pincode).trim()))miss.push('Pin code must be 6 digits')}
+  if(i==3&&isDC(D)&&D.service_start&&D.service_till&&D.service_till<=D.service_start)miss.push('Service end must be after service start');
   if(i==3&&D.photo_mode=='Take now with camera'&&!DRIVE_URL)miss.push('Photos Drive setup is pending: "Professional shoot later" select');
   else if(i==3&&D.photo_mode=='Take now with camera'&&PH.length<5)miss.push('At least 5 photos ('+PH.length+' chuni)');
   return miss;
@@ -569,12 +582,28 @@ function desc(p){const d=p.details||{};return [`${p.bhk} ${p.ptype=='Flat'?'apar
  d.parking&&d.parking.length?`Parking: ${d.parking.join(', ')}.`:'',d.facing?`${d.facing} facing.`:'',
  `Property age ${p.age_years} years, ${p.available_from=='Turant'?'ready to move':'available '+String(p.available_from||'').toLowerCase()}.`,
  d.amenities&&d.amenities.length?`Amenities: ${d.amenities.join(', ')}.`:'',d.usp||'',p.landmark?`Near ${p.landmark}.`:''].filter(Boolean).join(' ')}
+// Owner must reply YES before any number is shared (Direct Connect only).
+function dcAsk(p){const d=p.details||{};return `Hello ${p.owner_name},
+
+Thank you for choosing the Easy Deals Direct Connect plan for your *${p.bhk||''} at ${p.project}*.
+
+With this plan, when a buyer asks for your contact, we share your name and number with them and send you the buyer's name and number. You will speak with buyers, arrange visits and negotiate directly.
+
+Plan fee: ₹${Number(d.package_amount||0).toLocaleString('en-IN')}
+Plan period: ${d.service_start?dcD(d.service_start)+' to ':''}${dcD(p.service_till)}
+Success Fee: ₹${Number(d.success_fee||0).toLocaleString('en-IN')}, payable only if the property is sold to a buyer introduced by Easy Deals
+
+Please reply *YES* to confirm that we may share your number with buyers who ask for it. You can reply PAUSE at any time to stop.
+
+Team Easy Deals`}
+const dcD=x=>x?new Date(x+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
 function showDone(){
   const {id,p}=DONE;const ow=ph10(p.owner_phone);
   $('#app').innerHTML=`<div class="card" style="text-align:center;border:2px solid #15803d"><div style="font-size:42px">✅</div><div style="font-size:21px;font-weight:800">Property saved</div><div class="big" style="font-size:30px;font-weight:800;color:var(--pr)">${esc(id)}</div><div class="mu">${esc(p.owner_name)} · ${esc(p.project)} ${esc(p.flat_no||'')}</div></div>
   ${DONE.ph&&DONE.ph.total?`<div class="card"><b>📷 Photos → Google Drive</b><div class="mu">${DONE.ph.done}/${DONE.ph.total} upload hui${DONE.ph.done<DONE.ph.total&&!DONE.ph.fail?' · in progress… do not close the page':''}</div>${DONE.ph.fail?`<div class="err">Some photos did not upload (${esc(DONE.ph.err||'')}). Check your internet and try again.</div><button class="p" onclick="driveUpload()">🔁 Upload again</button>`:''}${DONE.ph.done==DONE.ph.total?'<div class="ok">✅ All photos saved in Drive '+esc(DONE.id)+' folder</div>':''}</div>`:''}
   <div class="card"><b>1. Send summary to owner</b><div class="mu">WhatsApp will open with the message ready; you just tap Send.</div>
   <div class="acts"><a class="btn g" style="color:#fff" target="_blank" href="https://wa.me/91${ow}?text=${encodeURIComponent(summary(id,p))}">📲 WhatsApp ${esc(p.owner_name)}</a></div></div>
+  ${isDC(p)?`<div class="card" style="border:2px solid #1e3a8a"><b>🤝 Direct Connect: owner permission</b><div class="mu">Send this now and ask the owner to reply YES before you leave. No number is shared without it.</div><div class="acts"><a class="btn p" target="_blank" href="https://wa.me/91${ow}?text=${encodeURIComponent(dcAsk(p))}">Ask owner on WhatsApp</a></div></div>`:''}
   <div class="card"><b>2. Details for the portal listing</b><div class="mu">Copy from here while filling the portal form in the office.</div><div class="acts"><a class="btn" href="?copy=${encodeURIComponent(id)}">📋 Portal copy screen</a></div></div>
   <div class="acts"><button onclick="DONE=null;D={};PH=[];LEAD=null;step=0;history.replaceState(null,'',location.pathname);FIELDS.forEach(f=>{if(f.def)D[f.k]=f.def;if(f.defFn)D[f.k]=f.defFn()});render()">➕ New property</button></div>`;
 }
