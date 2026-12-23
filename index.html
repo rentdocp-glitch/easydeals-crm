@@ -97,7 +97,8 @@ label{font-size:12.5px;color:var(--mu)}
 textarea{resize:vertical}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://sfvpslsexobukgerkixi.supabase.co" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style id="ui2">
 /* ===== Premium UI layer (overrides only; markup & logic unchanged) ===== */
 :root{--bg:#f2f4fa;--card:#fff;--tx:#0f172a;--mu:#64748b;--bd:#e5e8f1;--pr:#1e3a8a;--pr2:#2563eb;--pr3:#3b82f6;--ok:#15803d;--wr:#b45309;--er:#b91c1c;
@@ -383,16 +384,19 @@ async function login(){
 }
 async function logout(){await sb.auth.signOut();ME=null;for(const k in VC)delete VC[k];clearInterval(poll);showLogin()}
 async function boot(user){
-  const {data:me,error}=await sb.from('profiles').select('*').eq('id',user.id).single();
+  // everything the first screen needs, asked for together instead of one after another
+  const [{data:me,error},ta,{data:all}]=await Promise.all([
+    sb.from('profiles').select('*').eq('id',user.id).single(),
+    sb.from('team_access').select('props,buy').eq('user_id',user.id).maybeSingle().then(r=>r,()=>null),
+    sb.from('profiles').select('*'),loadZA(true),dcLoad()]);
   if(error||!me){showLogin('Profile not found. Please contact the admin.');return}
   ME=me;ME.email=user.email||'';for(const k in VC)delete VC[k];
   if(!window.TAB0)window.TAB0=JSON.parse(JSON.stringify(TABS));if(TAB0[ME.role])TABS[ME.role]=TAB0[ME.role].map(x=>x.slice());
-  try{const ta=await sb.from('team_access').select('props,buy').eq('user_id',user.id).maybeSingle();ME.props=!!(ta.data&&ta.data.props);if(ME.role!='admin'&&TABS[ME.role]){const noBuy=ta.data&&ta.data.buy===false;ME.canRM=!noBuy&&!!TABS[ME.role].find(t=>t[0]=='buy');TABS[ME.role]=TABS[ME.role].filter(t=>t[0]!='buy');if(!TABS[ME.role].find(t=>t[0]=='props'))TABS[ME.role].push(['props','🏢 Properties']);BASE=TABS[ME.role].map(x=>x.slice());let m='owner';try{m=localStorage.getItem('ed_mode_'+ME.id)||'owner'}catch(e){}MODE=ME.canRM&&m=='rm'?'rm':'owner';applyMode()}}catch(e){}
+  try{if(ta)ME.props=!!(ta.data&&ta.data.props);if(ME.role!='admin'&&TABS[ME.role]){const noBuy=ta.data&&ta.data.buy===false;ME.canRM=!noBuy&&!!TABS[ME.role].find(t=>t[0]=='buy');TABS[ME.role]=TABS[ME.role].filter(t=>t[0]!='buy');if(!TABS[ME.role].find(t=>t[0]=='props'))TABS[ME.role].push(['props','🏢 Properties']);BASE=TABS[ME.role].map(x=>x.slice());let m='owner';try{m=localStorage.getItem('ed_mode_'+ME.id)||'owner'}catch(e){}MODE=ME.canRM&&m=='rm'?'rm':'owner';applyMode()}}catch(e){}
   if(!BASE&&ME.role!='admin'&&TABS[ME.role]){ME.canRM=!!TABS[ME.role].find(t=>t[0]=='buy');TABS[ME.role]=TABS[ME.role].filter(t=>t[0]!='buy');BASE=TABS[ME.role].map(x=>x.slice());MODE='owner'}
-  const {data:all}=await sb.from('profiles').select('*');P={};(all||[]).forEach(p=>P[p.id]=p);
+  P={};(all||[]).forEach(p=>P[p.id]=p);
   $('#hdr').style.display='flex';$('#nav').style.display='flex';
   tab='';openId=null;openK=null;q='';
-  await loadZA(true);
   render();
   clearInterval(poll);
   poll=setInterval(()=>{if(!ME||document.hidden||openId||noteId||showAdd)return;const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;render()},120000);
@@ -427,9 +431,8 @@ function applyMode(){const r=ME.role;if(!BASE||!TABS[r]||r=='admin')return;TABS[
 function toggleMode(){if(!ME||!ME.canRM)return;MODE=MODE=='rm'?'owner':'rm';try{localStorage.setItem('ed_mode_'+ME.id,MODE)}catch(e){}applyMode();for(const k in VC)delete VC[k];tab='';closeDrawer();render();window.scrollTo(0,0)}
 let MR={on:false,f:'',t:''},MF=null,MFk=null;
 function go(t){if(t=='today'){mDate=null;MR.on=false}const chg=t!==tab;tab=t;if(chg&&!window.__pop){try{history.pushState({tab:t},'')}catch(e){}}q='';openId=null;openK=null;noteId=null;showAdd=false;closeDrawer();render();window.scrollTo(0,0)}
-const navHtml=(t,tgt)=>{const i=t[1].indexOf(' ');const dest=tgt||t[0];return `<button class="${(tgt?false:t[0]==tab)?'on':''}" onclick="go('${dest}')"><span class="ni">${t[1].slice(0,i)}</span><span class="nl">${t[1].slice(i+1)}</span></button>`};
 async function render(){
-  if(!ME)return; if(Date.now()-DCT>300000)await dcLoad();
+  if(!ME)return; {const age=Date.now()-DCT;if(age>1800000)await dcLoad();else if(age>300000)dcLoad()}
   const list=TABS[ME.role]||TABS.telecaller;
   if(tab!='st'&&tab!='rep'&&tab!='daily'&&!((tab=='xfer'||tab=='dups'||tab=='xlog'||tab=='dreq')&&ME.role=='admin')&&!(tab=='fs'&&ME.role=='fe')&&!list.find(t=>t[0]==tab))tab=list[0][0];
   const NAVX=MODE=='rm'&&ME.role!='admin'?{telecaller:['buy','rfu','rvis'],fe:['buy','rfu','rvis']}:{admin:['calls','leads','team'],telecaller:['call','fu','meet'],fe:['today','fu','fcalls']};
@@ -467,9 +470,10 @@ async function pageAll(build){
 }
 async function histMap(ids){
   if(!ids.length)return {};
-  const {data}=await sb.from('calls').select('lead_id,by_id,duration_sec,outcome,created_at').in('lead_id',ids).order('created_at',{ascending:false});
+  const [{data},r]=await Promise.all([
+    sb.from('calls').select('lead_id,by_id,duration_sec,outcome,created_at').in('lead_id',ids).order('created_at',{ascending:false}),
+    sb.from('device_calls').select('lead_id,by_id,direction,duration_sec,started_at').in('lead_id',ids).order('started_at',{ascending:false}).then(x=>x,()=>({}))]);
   try{
-    const r=await sb.from('device_calls').select('lead_id,by_id,direction,duration_sec,started_at').in('lead_id',ids).order('started_at',{ascending:false});
     ids.forEach(i=>delete PHC[i]);(r.data||[]).forEach(c=>(PHC[c.lead_id]=PHC[c.lead_id]||[]).push(c));
   }catch(e){}
   const m={};(data||[]).forEach(c=>(m[c.lead_id]=m[c.lead_id]||[]).push(c));return m;
@@ -1001,9 +1005,11 @@ let BUYL=[],BUYP={},buyOpen=null,buyF='all',buyProp='';
 const buyToday=()=>new Date().toLocaleDateString('en-CA');
 let MYP=[];
 async function rmLoad(){
-  const {data,error}=await sb.from('buyer_leads').select('*').contains('assignees',[ME.id]).order('id',{ascending:false}).limit(1000);
+  const [{data,error},pr]=await Promise.all([
+    sb.from('buyer_leads').select('*').contains('assignees',[ME.id]).order('id',{ascending:false}).limit(1000),
+    sb.from('properties').select('id,project,locality,bhk,price').contains('assignees',[ME.id]).then(r=>r,()=>({}))]);
   if(error)throw error;BUYL=data||[];
-  let mp=[];try{const r=await sb.from('properties').select('id,project,locality,bhk,price').contains('assignees',[ME.id]);mp=r.data||[]}catch(e){}
+  const mp=pr.data||[];
   MYP=mp;const ids=[...new Set(BUYL.map(b=>b.property_id).filter(Boolean).concat(mp.map(p=>p.id)))];BUYP={};mp.forEach(p=>BUYP[p.id]=p);
   const miss=ids.filter(id=>!BUYP[id]);
   if(miss.length){try{const r=await sb.from('properties').select('id,project,locality,bhk,price').in('id',miss);(r.data||[]).forEach(p=>BUYP[p.id]=p)}catch(e){}}
@@ -1094,20 +1100,20 @@ VIEW['telecaller:rrep']=VIEW['fe:rrep']=async()=>{
 };
 function tfSet(k,v){const td=isoToday();if(k==='f'){TF.f=v;if(TF.t&&TF.t<v)TF.t=v;TF.m='range'}else if(k==='t'){TF.t=v;if(TF.f&&TF.f>v)TF.f=v;TF.m='range'}else if(k==='today'){TF.f=TF.t=td;TF.m='range'}else TF.m=k;render()}
 VIEW['telecaller:fu']=async()=>{
-  await loadFilt();const td=isoToday();if(!TF.f)TF.f=TF.t=td;
+  const flp=loadFilt();const td=isoToday();if(!TF.f)TF.f=TF.t=td;
   let qy=sb.from('leads').select('*').eq('tc_id',ME.id).in('status',['followup','callback']);
   if(TF.m==='od')qy=qy.lt('follow_date',td);else if(TF.m==='range')qy=qy.gte('follow_date',TF.f).lte('follow_date',TF.t);
   qy=gxQ(qy.order('follow_date',{ascending:true,nullsFirst:false}).order('follow_time',{ascending:true,nullsFirst:false}).limit(300));
   const {data,error}=await qy;
-  if(error)throw error;
+  if(error)throw error;await flp;
   const hs=await histMap(data.map(l=>l.id));
   const lab=TF.m==='od'?'⚠️ Overdue follow-ups':TF.m==='range'?(TF.f===TF.t?dshort(TF.f):dshort(TF.f)+' – '+dshort(TF.t)):'All pending';
   const bar='<div class="card" style="padding:10px"><div style="display:flex;gap:8px"><div style="flex:1"><div class="mu">From which date</div><input type="date" value="'+TF.f+'" onchange="tfSet(\'f\',this.value)"></div><div style="flex:1"><div class="mu">To which date</div><input type="date" value="'+TF.t+'" onchange="tfSet(\'t\',this.value)"></div></div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="'+(TF.m==='all'?'p':'')+'" onclick="tfSet(\'all\')">All</button><button onclick="tfSet(\'today\')">Today</button><button class="'+(TF.m==='od'?'p':'')+'" onclick="tfSet(\'od\')">⚠️ Overdue</button></div><div style="margin-top:10px"><b>'+lab+'</b>: <b>'+data.length+'</b> follow-ups</div></div>';
   return gxHead(1,1)+bar+(data.map(l=>leadCard(l,hs[l.id]||[])).join('')||empty('No follow-ups in this date range.'));
 };
 VIEW['telecaller:pros']=async()=>{
-  await loadFilt();let qy=sb.from('leads').select('*').eq('tc_id',ME.id).eq('status','prospect').order('created_at',{ascending:false}).limit(200);qy=gxQ(qy);const {data,error}=await qy;
-  if(error)throw error;
+  const flp=loadFilt();let qy=sb.from('leads').select('*').eq('tc_id',ME.id).eq('status','prospect').order('created_at',{ascending:false}).limit(200);qy=gxQ(qy);const {data,error}=await qy;
+  if(error)throw error;await flp;
   const hs=await histMap(data.map(l=>l.id));
   return gxHead(1,1)+(data.map(l=>leadCard(l,hs[l.id]||[])).join('')||empty('No prospects yet. Set a lead status to Prospect when the owner is a hot customer.'));
 };
@@ -1115,19 +1121,19 @@ const monthR=()=>{const d=new Date(),y=d.getFullYear(),m=d.getMonth();const p=n=
 let TM={f:null,t:null,od:false,all:false},TF={f:null,t:null,m:'all'};
 function tmSet(k,v){const td=isoToday();if(k==='f'){TM.f=v;if(TM.t&&TM.t<v)TM.t=v;TM.od=false;TM.all=false}else if(k==='t'){TM.t=v;if(TM.f&&TM.f>v)TM.f=v;TM.od=false;TM.all=false}else if(k==='od'){TM.od=true;TM.all=false}else if(k==='all'){TM.all=true;TM.od=false}else if(k==='today'){TM.f=TM.t=td;TM.od=false;TM.all=false}else{[TM.f,TM.t]=monthR();TM.od=false;TM.all=false}render()}
 VIEW['telecaller:meet']=async()=>{
-  await loadFilt();const td=isoToday();if(!TM.f){[TM.f,TM.t]=monthR()}
+  const flp=loadFilt();const td=isoToday();if(!TM.f){[TM.f,TM.t]=monthR()}
   let qy=sb.from('leads').select('*').eq('tc_id',ME.id).in('status',['meeting_assigned','meeting_done','online_meet_done']);
   if(TM.od)qy=qy.eq('status','meeting_assigned').lt('meeting_date',td);else if(!TM.all)qy=qy.gte('meeting_date',TM.f).lte('meeting_date',TM.t);
   qy=gxQ(qy.order('meeting_date',{ascending:!TM.od&&!TM.all?true:false}).limit(500));
-  const {data,error}=await qy;if(error)throw error;
+  const {data,error}=await qy;if(error)throw error;await flp;
   const n=x=>data.filter(l=>l.status==x).length,pend=n('meeting_assigned'),done=n('meeting_done')+n('online_meet_done');
   const lab=TM.od?'⚠️ Overdue meetings':TM.all?'All my meetings':(TM.f===TM.t?dshort(TM.f):dshort(TM.f)+' – '+dshort(TM.t));
   const bar='<div class="card" style="padding:10px"><div style="display:flex;gap:8px"><div style="flex:1"><div class="mu">From which date</div><input type="date" value="'+TM.f+'" onchange="tmSet(\'f\',this.value)"></div><div style="flex:1"><div class="mu">To which date</div><input type="date" value="'+TM.t+'" onchange="tmSet(\'t\',this.value)"></div></div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="'+(!TM.od&&!TM.all?'p':'')+'" onclick="tmSet(\'month\')">This month</button><button onclick="tmSet(\'today\')">Today</button><button class="'+(TM.od?'p':'')+'" onclick="tmSet(\'od\')">⚠️ Overdue</button><button class="'+(TM.all?'p':'')+'" onclick="tmSet(\'all\')">All</button></div><div style="margin-top:10px"><b>'+lab+'</b>: <b>'+data.length+'</b> meetings · ⏳ '+pend+' pending · ✅ '+done+' done</div></div>';
   return gxHead(1,1)+bar+(data.map(l=>leadCard(l)).join('')||empty('No meetings in this date range.'));
 };
 VIEW['telecaller:deal']=async()=>{
-  await loadFilt();let qy=sb.from('leads').select('*').eq('tc_id',ME.id).eq('status','deal_closed').order('meeting_date',{ascending:false});qy=gxQ(qy);const {data,error}=await qy;
-  if(error)throw error;
+  const flp=loadFilt();let qy=sb.from('leads').select('*').eq('tc_id',ME.id).eq('status','deal_closed').order('meeting_date',{ascending:false});qy=gxQ(qy);const {data,error}=await qy;
+  if(error)throw error;await flp;
   setSeen(data.map(l=>l.id));
   return gxHead(1,1)+(data.map(l=>leadCard(l)).join('')||empty('No deals closed yet.'));
 };
@@ -1170,7 +1176,7 @@ function gxHead(ns,withSearch){return (withSearch?searchBar('Name, number, socie
 let DCM={},DCT=0,AF={f:null,t:null,od:false,html:''};
 const dph=s=>String(s||'').replace(/\D/g,'').slice(-10);
 const nrm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-async function dcLoad(){DCT=Date.now();try{const rows=await pageAll(()=>sb.from('leads').select('id,phone,name,property,locality,bhk,tc_id,fe_id').eq('status','deal_closed'));const ed={};window.DCED=ed;try{const r=await sb.from('properties').select('id,owner_lead_id');(r.data||[]).forEach(x=>{if(x.owner_lead_id)ed[x.owner_lead_id]=x.id})}catch(e){}const m={};(rows||[]).forEach(x=>{const k=dph(x.phone);if(k.length<10)return;x.ed=ed[x.id]||'';(m[k]=m[k]||[]).push(x)});DCM=m}catch(e){}}
+async function dcLoad(){DCT=Date.now();try{const [rows,r]=await Promise.all([pageAll(()=>sb.from('leads').select('id,phone,name,property,locality,bhk,tc_id,fe_id').eq('status','deal_closed')),sb.from('properties').select('id,owner_lead_id').then(x=>x,()=>({}))]);const ed={};window.DCED=ed;try{(r.data||[]).forEach(x=>{if(x.owner_lead_id)ed[x.owner_lead_id]=x.id})}catch(e){}const m={};(rows||[]).forEach(x=>{const k=dph(x.phone);if(k.length<10)return;x.ed=ed[x.id]||'';(m[k]=m[k]||[]).push(x)});DCM=m}catch(e){}}
 function dealBtn(l){if(l.status!=='deal_closed')return '';const ed=(window.DCED||{})[l.id];if(ed)return '<div style="background:#e6f7ec;color:#166534;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px">✅ Details filled · '+esc(ed)+'</div>';return '<div style="background:#fff7e0;color:#92400e;border-radius:8px;padding:8px 10px;margin:8px 0 6px;font-size:13px">Property details are pending. Please fill in the owner details.</div><a href="onboard.html?lead='+encodeURIComponent(l.id)+'" style="display:block;text-align:center;background:#1f4e78;color:#fff;border-radius:8px;padding:10px;font-size:14px;text-decoration:none;margin-bottom:6px">📝 Fill property details</a>'}
 function dcBanner(l){if(l.status==='deal_closed')return '';const a=(DCM[dph(l.phone)]||[]).filter(x=>x.id!==l.id);if(!a.length)return '';const sp=nrm(l.property);const same=sp?a.find(x=>nrm(x.property)===sp):null;const x=same||a[0];const who=[x.fe_id&&P[x.fe_id]?P[x.fe_id].name:'',x.tc_id&&P[x.tc_id]?P[x.tc_id].name:''].filter(Boolean)[0]||'';const nm=(x.ed?esc(x.ed)+' · ':'')+esc([x.property,x.locality].filter(Boolean).join(', ')||'-')+(x.bhk?' · '+esc(x.bhk):'');
 if(same)return '<div style="background:#e6f7ec;border:2px solid #1f9d55;border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px;color:#0f5a28">✅ <b>ALREADY DEAL CLOSED</b><br>'+nm+(who?'<br><span style="opacity:.8">Closed by '+esc(who)+'</span>':'')+'<br><b>⚠️ Same property, do not call again</b></div>';
@@ -1178,12 +1184,12 @@ return '<div style="background:#fff8e6;border:2px solid #e0a100;border-radius:10
 function mSet(k,v){if(k==='f'){AF.f=v;if(AF.t&&AF.t<v)AF.t=v;AF.od=false;AF.up=false}else if(k==='t'){AF.t=v;if(AF.f&&AF.f>v)AF.f=v;AF.od=false;AF.up=false}else if(k==='od'){AF.od=!!v;AF.up=false}else if(k==='up'){AF.up=true;AF.od=false}else{AF.f=AF.t=isoToday();AF.od=false;AF.up=false}render()}
 async function mSearch(v){v=(v||'').trim();const box=$('#mlist');if(!box)return;if(v.length<3){box.innerHTML=AF.html;return}const dg=v.replace(/\D/g,'');let q=sb.from('leads').select('*').eq('fe_id',ME.id).eq('status','meeting_assigned');q=(dg.length>=4&&dg.length===v.replace(/[\s+-]/g,'').length)?q.ilike('phone','%'+dg+'%'):q.ilike('name','%'+v.replace(/[%,]/g,'')+'%');const r=await q.order('meeting_date',{ascending:true}).limit(50);const data=r.data||[];const hs=await histMap(data.map(l=>l.id));box.innerHTML='<div class="mu" style="margin:6px 0">🔍 '+data.length+' mile (sabhi meetings me)</div>'+(data.map(l=>leadCard(l,hs[l.id]||[])).join('')||empty('Nothing found'))}
 const feList=async sts=>{
-  await loadFilt();let qy=sb.from('leads').select('*').eq('fe_id',ME.id).in('status',sts).order('meeting_date',{ascending:true}).order('meeting_time',{ascending:true,nullsFirst:false}).limit(200);qy=applyF(qy,1);const {data,error}=await qy;
-  if(error)throw error;
+  const flp=loadFilt();let qy=sb.from('leads').select('*').eq('fe_id',ME.id).in('status',sts).order('meeting_date',{ascending:true}).order('meeting_time',{ascending:true,nullsFirst:false}).limit(200);qy=applyF(qy,1);const {data,error}=await qy;
+  if(error)throw error;await flp;
   const hs=await histMap(data.map(l=>l.id));
   return gxHead(1,0)+addLeadCard()+(data.map(l=>leadCard(l,hs[l.id]||[])).join('')||empty('Nothing here.'));
 };
-VIEW['fe:asg']=async()=>{const td=isoToday();if(!AF.f)AF.f=td;if(!AF.t)AF.t=AF.f;if(AF.up===undefined)AF.up=true;let q=sb.from('leads').select('*').eq('fe_id',ME.id).eq('status','meeting_assigned');q=AF.od?q.lt('meeting_date',td):AF.up?q.gte('meeting_date',td):q.gte('meeting_date',AF.f).lte('meeting_date',AF.t);const {data,error}=await q.order('meeting_date',{ascending:true}).order('meeting_time',{ascending:true,nullsFirst:false}).limit(300);if(error)throw error;const oc=await sb.from('leads').select('id',{count:'exact',head:true}).eq('fe_id',ME.id).eq('status','meeting_assigned').lt('meeting_date',td);const odN=oc.count||0;const hs=await histMap(data.map(l=>l.id));const lab=AF.od?'⚠️ Overdue meetings':AF.up?'📅 All upcoming meetings (from today)':(AF.f===AF.t?dshort(AF.f):dshort(AF.f)+' – '+dshort(AF.t));AF.html='<div class="mu" style="margin:6px 0">'+lab+' · '+data.length+' meetings</div>'+(data.map(l=>leadCard(l,hs[l.id]||[])).join('')||empty('No meeting on this date.'));return '<div class="card" style="padding:10px"><input id="msq" placeholder="🔍 Search by name or mobile number" oninput="clearTimeout(window._mt);window._mt=setTimeout(()=>mSearch(this.value),350)" style="width:100%;margin-bottom:8px"><div style="display:flex;gap:8px"><div style="flex:1"><div class="mu">From which date</div><input type="date" value="'+AF.f+'" onchange="mSet(\'f\',this.value)"></div><div style="flex:1"><div class="mu">Kis date tak</div><input type="date" value="'+AF.t+'" onchange="mSet(\'t\',this.value)"></div></div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="'+(!AF.od&&AF.up?'p':'')+'" onclick="mSet(\'up\')">🔜 Upcoming</button><button class="'+(!AF.od&&!AF.up?'p':'')+'" onclick="mSet(\'od\',0)">📅 Date range</button><button class="'+(AF.od?'p':'')+'" onclick="mSet(\'od\',1)">⚠️ Overdue '+odN+'</button><button onclick="mSet(\'today\')">Today</button></div></div><div id="mlist">'+AF.html+'</div>'};
+VIEW['fe:asg']=async()=>{const td=isoToday();if(!AF.f)AF.f=td;if(!AF.t)AF.t=AF.f;if(AF.up===undefined)AF.up=true;let q=sb.from('leads').select('*').eq('fe_id',ME.id).eq('status','meeting_assigned');q=AF.od?q.lt('meeting_date',td):AF.up?q.gte('meeting_date',td):q.gte('meeting_date',AF.f).lte('meeting_date',AF.t);const [{data,error},oc]=await Promise.all([q.order('meeting_date',{ascending:true}).order('meeting_time',{ascending:true,nullsFirst:false}).limit(300),sb.from('leads').select('id',{count:'exact',head:true}).eq('fe_id',ME.id).eq('status','meeting_assigned').lt('meeting_date',td)]);if(error)throw error;const odN=oc.count||0;const hs=await histMap(data.map(l=>l.id));const lab=AF.od?'⚠️ Overdue meetings':AF.up?'📅 All upcoming meetings (from today)':(AF.f===AF.t?dshort(AF.f):dshort(AF.f)+' – '+dshort(AF.t));AF.html='<div class="mu" style="margin:6px 0">'+lab+' · '+data.length+' meetings</div>'+(data.map(l=>leadCard(l,hs[l.id]||[])).join('')||empty('No meeting on this date.'));return '<div class="card" style="padding:10px"><input id="msq" placeholder="🔍 Search by name or mobile number" oninput="clearTimeout(window._mt);window._mt=setTimeout(()=>mSearch(this.value),350)" style="width:100%;margin-bottom:8px"><div style="display:flex;gap:8px"><div style="flex:1"><div class="mu">From which date</div><input type="date" value="'+AF.f+'" onchange="mSet(\'f\',this.value)"></div><div style="flex:1"><div class="mu">Kis date tak</div><input type="date" value="'+AF.t+'" onchange="mSet(\'t\',this.value)"></div></div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="'+(!AF.od&&AF.up?'p':'')+'" onclick="mSet(\'up\')">🔜 Upcoming</button><button class="'+(!AF.od&&!AF.up?'p':'')+'" onclick="mSet(\'od\',0)">📅 Date range</button><button class="'+(AF.od?'p':'')+'" onclick="mSet(\'od\',1)">⚠️ Overdue '+odN+'</button><button onclick="mSet(\'today\')">Today</button></div></div><div id="mlist">'+AF.html+'</div>'};
 VIEW['fe:fu']=()=>feList(['followup','callback','ringing','new']);
 VIEW['fe:pros']=()=>feList(['prospect']);
 VIEW['fe:done']=()=>feList(['meeting_done','online_meet_done']);
@@ -1196,14 +1202,17 @@ const sinceISO=()=>{if(RANGE=='all')return null;const d=new Date();if(RANGE=='to
 const rangeChips=()=>`<div class="chips">${[['today','Today'],['7','7 days'],['30','30 days'],['all','All']].map(r=>`<button class="${RANGE==r[0]?'on':''}" onclick="RANGE='${r[0]}';render()">${r[1]}</button>`).join('')}</div>`;
 const callsInRange=()=>{const s=sinceISO();return pageAll(()=>{let x=sb.from('calls').select('*').order('created_at',{ascending:false});if(s)x=x.gte('created_at',s);return x})};
 const isMeet=c=>c.outcome=='Meeting Assigned'||c.outcome=='Meeting Fixed';
+/* Leads per status as [status,count]. Admin gets it from one summary call; others (and any failure) use one count per status. */
+async function stCounts(){
+  if(ME.role=='admin'){const r=await sb.rpc('lead_counts');if(!r.error&&Array.isArray(r.data)){const c={};r.data.forEach(x=>c[x.status]=(c[x.status]||0)+ +x.n);return Object.keys(ST).map(s=>[s,c[s]||0])}}
+  return Promise.all(Object.keys(ST).map(s=>sb.from('leads').select('*',{count:'exact',head:true}).eq('status',s).then(r=>[s,r.count||0])));
+}
 VIEW['admin:dash']=async()=>{
-  const calls=await callsInRange();
-  const cnt=await Promise.all(Object.keys(ST).map(s=>sb.from('leads').select('*',{count:'exact',head:true}).eq('status',s).then(r=>[s,r.count||0])));
+  const [calls,cnt,dco,att]=await Promise.all([callsInRange(),stCounts(),dcCard(),attnCard()]);
   const C=Object.fromEntries(cnt),total=cnt.reduce((a,c)=>a+c[1],0);
   const talk=calls.reduce((a,c)=>a+(c.duration_sec||0),0);
   const by={};calls.forEach(c=>{const b=by[c.by_id]=by[c.by_id]||{n:0,t:0,m:0};b.n++;b.t+=c.duration_sec||0;if(isMeet(c))b.m++});
   const stat=(a,b,k)=>`<div class="card stat"${k?` style="cursor:pointer" onclick="viewSt='${k}';ST_SUB='';go('st')"`:''}><span class="mu">${a}</span><b>${b}</b></div>`;
-  const [dco,att]=await Promise.all([dcCard(),attnCard()]);
   return att+rangeChips()+dco+`<div class="grid">${stat('Calls',calls.length)}${stat('Talk time',fmt(talk))}${stat('Meetings assigned',calls.filter(isMeet).length)}</div>
   <div class="grid">${stat('Total leads',total)}${Object.entries(ST).map(([k,v])=>stat(v,C[k],k)).join('')}</div>
   <div class="card"><b>📲 Incoming call? Enter the number</b><div class="f2" style="grid-template-columns:1fr auto;margin-top:8px"><input id="ln" type="tel" placeholder="Mobile number" onkeydown="if(event.key=='Enter')lookup()"><button class="p" onclick="lookup()">Look up</button></div><div id="lk"></div></div>
@@ -1244,11 +1253,11 @@ VIEW['admin:calls']=async()=>{
   <div class="card"><b>Call log</b> <span class="mu">(latest 200)</span>${list.slice(0,200).map(c=>lr(`${esc(c.phone)} · ${esc(names[c.lead_id]||'-')}<br><span class="mu">${dtime(c.created_at)} · ${esc(P[c.by_id]?.name||'?')}</span>`,`${fmt(c.duration_sec)}<br><span class="mu">${esc(c.outcome)}</span>`)).join('')}</div>`;
 };
 VIEW['admin:leads']=async()=>{
-  await loadFilt();
+  const flp=loadFilt();
   let qy=sb.from('leads').select('*').order('created_at',{ascending:false}).limit(100);
   const qq=clean(q);if(qq)qy=qy.or(srch(qq));
   qy=applyF(qy);
-  const {data,error}=await qy;if(error)throw error;
+  const {data,error}=await qy;if(error)throw error;await flp;
   const hs=await histMap(data.map(l=>l.id));
   return `<div class="card"><b>📥 Data import (from Sheet / Excel)</b><p class="mu">Copy the rows from your sheet <b>including the header row</b> and paste them here (or choose a CSV file). Columns are recognised by their names: Owner Name, Contact Number, Property Name, Area / Locality, BHK, Area (SQFT), Price. Column order does not matter.</p>
   <textarea id="imp" rows="5" placeholder="Paste header row + data rows here"></textarea>
@@ -1374,16 +1383,16 @@ VIEW['admin:daily']=async()=>{
   `<div class="card"><b>📞 Call log</b> <span class="mu">${calls.length} calls</span>${calls.map(c=>{const l=L[c.lead_id]||{};return lr(`<b>${esc(l.name||'-')}</b> <span class="mu">${esc(l.property||'')}</span><br><span class="mu">${tm(c.created_at)} · ${esc(c.outcome||'')}</span>`,fmt(c.duration_sec||0))}).join('')||'<div class="mu" style="margin-top:6px">No calls on this day.</div>'}${calls.length?`<div class="acts" style="margin-top:10px"><button onclick="drCsv()">⬇️ Download this report (CSV)</button></div>`:''}</div>`;
 };
 VIEW['admin:team']=async()=>{
-  const {data}=await sb.from('profiles').select('*').order('role');
+  const [{data},lcr,dq]=await Promise.all([sb.from('profiles').select('*').order('role'),sb.rpc('lead_counts'),sb.from('dup_requests').select('id',{count:'exact',head:true}).eq('status','pending').then(r=>r,()=>null)]);
   data.forEach(p=>P[p.id]=p);
-  let all;{const r=await sb.rpc('lead_counts');if(!r.error&&r.data){all=[];r.data.forEach(x=>{for(let i=0;i<+x.n;i++)all.push({tc_id:x.tc_id,fe_id:x.fe_id,status:x.status})})}else all=await pageAll(()=>sb.from('leads').select('tc_id,fe_id,status'))}
+  let all;{const r=lcr;if(!r.error&&r.data){all=[];r.data.forEach(x=>{for(let i=0;i<+x.n;i++)all.push({tc_id:x.tc_id,fe_id:x.fe_id,status:x.status})})}else all=await pageAll(()=>sb.from('leads').select('tc_id,fe_id,status'))}
   const SC={new:'#e8eefc|#1f4e9c',callback:'#fff1d6|#8a5a00',ringing:'#eef0f3|#4a5361',followup:'#e3f3ff|#0b5a8a',meeting_assigned:'#e9e2fb|#5b3aa8',meeting_done:'#e0f5e6|#1b6b34',online_meet_done:'#e0f5e6|#1b6b34',not_interested:'#fde4e4|#9b1c1c',deal_closed:'#cdeed6|#0f5a28',not_available:'#f1e6dc|#7a4a1f',prospect:'#fff3c4|#7a5b00'};
   const card=(title,sub,rows,uid)=>{const c={};rows.forEach(l=>c[l.status]=(c[l.status]||0)+1);
     const chips=Object.keys(ST).filter(k=>c[k]).map(k=>{const [bg,fg]=(SC[k]||'#eef0f3|#4a5361').split('|');return `<span style="background:${bg};color:${fg};padding:3px 9px;border-radius:99px;font-size:12.5px;font-weight:600">${ST[k]} ${c[k]}</span>`}).join(' ');
     return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>${title}</b><span style="font-size:22px;font-weight:800;color:#1f4e79">${rows.length}</span></div><div class="mu" style="margin:2px 0 8px">${sub} · total leads</div><div style="display:flex;flex-wrap:wrap;gap:6px">${chips||'<span class="mu">No leads yet</span>'}</div>${uid?`<div class="acts" style="margin-top:10px">${uid!='__pool'?`<button onclick="openDaily('${uid}')">📋 Daily work report</button>`:''}<button onclick="openXfer('${uid}')">🔁 ${uid=='__pool'?'Take leads from pool':'Transfer leads'}</button></div>`:''}</div>`};
   const grp=(role,label,key)=>data.filter(p=>p.role==role).map(p=>card('👤 '+esc(p.name||'-'),label,all.filter(l=>l[key]==p.id),p.id)).join('');
   const un=all.filter(l=>!l.tc_id&&!l.fe_id);
-  try{const r=await sb.from('dup_requests').select('id',{count:'exact',head:true}).eq('status','pending');DRC=r.count||0}catch(e){}
+  if(dq)DRC=dq.count||0;
   const work=`<div class="acts" style="margin:0 0 10px"><button onclick="go('dups')">🔁 Duplicate numbers</button><button onclick="go('xlog')">📜 Transfer history</button><button onclick="go('dreq')">🆕 Duplicate requests${DRC?' ('+DRC+')':''}</button></div><h3 style="margin:4px 0 8px">📊 Who has how many leads</h3>`+grp('telecaller','Telecaller','tc_id')+grp('fe','Field Executive','fe_id')+(un.length?card('📭 Not assigned to anyone','Pool',un,'__pool'):'')+`<h3 style="margin:16px 0 8px">⚙️ Team members</h3>`;
   return work+`<p class="mu">To add a new member: Supabase → Authentication → Add user. They will appear here automatically; then choose their role.</p>`+
   data.map(p=>`<div class="card"><div class="f2"><input value="${esc(p.name||'')}" onchange="setName('${p.id}',this.value)"><select ${p.id==ME.id?'disabled':''} onchange="setRole('${p.id}',this.value)">${Object.entries(ROLE).map(([k,v])=>`<option value="${k}" ${p.role==k?'selected':''}>${v}</option>`).join('')}</select></div></div>`).join('');
@@ -1674,7 +1683,6 @@ const feRatios=r=>
 const medal=(rows,r,k)=>{const b=rows.slice().sort((a,c)=>c[k]-a[k])[0];return b&&b.uid==r.uid&&r[k]>0?' 🥇':''};
 const tcCard=(r,rows)=>`<div class="card"><b>${esc(r.name||'?')}</b>${medal(rows,r,'meet')} <span class="mu">Telecaller</span><div style="margin-top:8px">${tcFunnel(r)}</div><div style="margin-top:6px">${tcRatios(r)}</div></div>`;
 const feCard=(r,rows)=>`<div class="card"><b>${esc(r.name||'?')}</b>${medal(rows,r,'deal')} <span class="mu">Field Exec</span><div style="margin-top:8px">${feFunnel(r)}</div><div style="margin-top:6px">${feRatios(r)}</div></div>`;
-const vsRow=(lab,me,tm)=>lr(lab,`<b>${me}</b> <span class="mu">· team ${tm}</span>`);
 VIEW['admin:rep']=VIEW['telecaller:rep']=VIEW['fe:rep']=async()=>{
   const xp=ME.role=='telecaller'?sb.from('leads').select('*',{count:'exact',head:true}).eq('tc_id',ME.id).in('status',['followup','callback']).lte('follow_date',isoToday()):ME.role=='fe'?sb.from('leads').select('*',{count:'exact',head:true}).eq('fe_id',ME.id).eq('meeting_date',isoToday()):null;
   const [rows,xr]=await Promise.all([kpi(),xp||Promise.resolve({})]);
@@ -1731,10 +1739,12 @@ VIEW['fe:today']=async()=>{
     const ky=l=>(['followup','callback'].includes(l.status)?l.follow_date:l.meeting_date)||'';
     data=[...(a.data||[])].sort((x,y)=>ky(x).localeCompare(ky(y)));
   }else{
-    const r1=await sb.from('leads').select('*').eq('fe_id',ME.id).eq('meeting_date',d).not('status','in','(followup,callback)').order('meeting_time',{ascending:true,nullsFirst:false});
+    const [r1,r]=await Promise.all([
+      sb.from('leads').select('*').eq('fe_id',ME.id).eq('meeting_date',d).not('status','in','(followup,callback)').order('meeting_time',{ascending:true,nullsFirst:false}),
+      d===t?sb.from('leads').select('*').eq('fe_id',ME.id).eq('status','meeting_assigned').lt('meeting_date',t).order('meeting_date'):Promise.resolve({})]);
     if(r1.error)throw r1.error;
     data=[...(r1.data||[])];
-    if(d===t){const r=await sb.from('leads').select('*').eq('fe_id',ME.id).eq('status','meeting_assigned').lt('meeting_date',t).order('meeting_date');late=r.data||[]}
+    late=r.data||[];
   }
   const key=(rg?MR.f+'|'+MR.t:d)+'|'+rg;if(MFk!==key){MFk=key;MF=null}
   const hs=await histMap([...data,...late].map(l=>l.id));
@@ -1789,7 +1799,7 @@ async function openDrawer(){
   $('#ov').style.display='block';$('#dr').classList.add('open');
   if(MODE=='rm'&&ME.role!='admin')return;
   try{
-    const r=await Promise.all(Object.keys(ST).map(s=>sb.from('leads').select('*',{count:'exact',head:true}).eq('status',s).then(x=>[s,x.count||0])));
+    const r=await stCounts();
     if($('#dr').classList.contains('open'))$('#drb').innerHTML=drawerBody(Object.fromEntries(r));
   }catch(e){}
 }
@@ -1814,6 +1824,8 @@ function bellGo(){
 
 /* ---------- start ---------- */
 if('serviceWorker' in navigator){const hadSW=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!window.__swr){window.__swr=1;location.reload()}})}
+/* A newer copy of this page was found just after opening: reload once, but only if nothing has been touched yet. */
+if('serviceWorker' in navigator){let used=false;['pointerdown','keydown'].forEach(t=>addEventListener(t,()=>{used=true},{once:true,capture:true}));navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='page-updated'&&!used&&!window.__swr){window.__swr=1;location.reload()}})}
 sb.auth.getSession().then(({data:{session}})=>session?boot(session.user):showLogin());
 </script>
 <script>
@@ -1878,39 +1890,7 @@ function pitch(p,name){
   return L.join('\n');
 }
 /* ---------- WhatsApp templates (buyer lead) ---------- */
-const WT=[['details','🏡 Property details'],['noans','📵 Call not answered'],['fu','🔁 Follow-up'],['visit','📅 Visit confirm'],['remind','⏰ Visit reminder'],['after','🙏 After visit'],['thanks','🙏 Not interested (thank you)']];
 const WTdef=b=>({'New':'details','Contacted':'details','Follow-up':'fu','Site Visit Scheduled':'visit','Site Visit Done':'after','Not Interested':'thanks','Deal Closed':'after'})[b.status]||'details';
-let waB=null,waK=null,WS=new Set(),wqDays=7,wqOn=false,wqDone=0,WQS=new Set();
-const wqKey=b=>ph10(b.buyer_phone)+'|'+(b.property_id||'');
-function wqList(){
-  const sentK=new Set(BL.filter(b=>WS.has(b.id)).map(wqKey)),seen=new Set(),from=wqDays?new Date(Date.now()-wqDays*864e5).toISOString().slice(0,10):'';
-  return BL.filter(b=>b.status=='New'&&ph10(b.buyer_phone).length==10&&!WS.has(b.id)&&!WQS.has(b.id)&&!sentK.has(wqKey(b))&&(!from||String(b.lead_date||'')>=from))
-    .sort((a,b)=>String(b.lead_date).localeCompare(String(a.lead_date))||b.id-a.id)
-    .filter(b=>{const k=wqKey(b);if(seen.has(k))return false;seen.add(k);return true});
-}
-function wqShow(){
-  const L=wqList(),b=L[0];
-  const days=`<div class="chips">${[[1,'Today+yesterday'],[7,'7 days'],[30,'30 days'],[0,'All']].map(d=>`<button class="${wqDays==d[0]?'on':''}" onclick="wqDays=${d[0]};wqShow()">${d[1]}</button>`).join('')}</div>`;
-  let h=`<button onclick="wqOn=false;WQS.clear();render()" style="margin-bottom:10px">← Back</button>
-  <div class="card"><div class="nm" style="font-size:18px;font-weight:800">📨 WhatsApp to new leads</div>
-  <div class="mu">Only "New" leads who have not been sent any WhatsApp yet. Each buyer gets the details of their property.</div>${days}
-  <div style="font-size:15px;margin-top:6px"><b>${L.length}</b> pending${wqDone?` · <span style="color:var(--ok);font-weight:700">${wqDone} sent ✅</span>`:''}</div></div>`;
-  if(!b){$('#app').innerHTML=h+`<div class="card" style="text-align:center;padding:26px"><div style="font-size:40px">🎉</div><b>All done!</b><div class="mu">All new leads of these days have been messaged. Change the day above to see older leads.</div></div>`;return}
-  const p=P(b.property_id);
-  h+=`<div class="card"><div class="row"><div class="nm">${esc(b.buyer_name||'Buyer')}</div><span class="mu">${esc(b.code||'')}</span></div>
-  <div class="mu">${p?esc(p.id+' · '+(p.project||'')):'<b class="wr">Property not linked</b>'} · ${esc(b.source||'')} · ${dshort(b.lead_date)}</div>
-  ${b.requirement?`<div class="mu">${esc(b.requirement)}</div>`:''}
-  ${p&&!p.reel_url&&!p.tour_url?'<div class="warn">The Reel / Virtual tour link is not added for this property. The message will still go, but with the link added, it will be better.</div>':''}
-  <textarea id="wtx" rows="13" style="margin-top:10px;font-size:13.5px">${esc(waText('details',b))}</textarea>
-  <div class="acts"><a class="btn g" style="color:#fff;flex:1;text-align:center" target="_blank" href="#" onclick="return wqSend(this,${b.id})">📤 Send on WhatsApp → next</a></div>
-  <div class="acts"><button onclick="wqSkip(${b.id})">⏭ Skip for now</button><button onclick="wqNo(${b.id})">🚫 Do not send message</button></div></div>`;
-  $('#app').innerHTML=h;scrollTo(0,0)}
-function wqSend(a,id){const b=BL.find(x=>x.id==id);a.href='https://wa.me/91'+ph10(b.buyer_phone)+'?text='+encodeURIComponent($('#wtx').value);
-  WS.add(id);wqDone++;sb.from('buyer_history').insert({buyer_id:id,status:b.status,note:'💬 WhatsApp sent: Property details (new lead)'}).then(()=>{delete hist[id]});
-  setTimeout(wqShow,400);return true}
-function wqSkip(id){WQS.add(id);wqShow()}
-function wqNo(id){const b=BL.find(x=>x.id==id);WS.add(id);sb.from('buyer_history').insert({buyer_id:id,status:b.status,note:'💬 WhatsApp skip: do not send message'}).then(()=>{delete hist[id]});wqShow()}
-function wqOpen(){wqOn=true;wqDone=0;wqShow()}
 const pShort=p=>{const n=x=>x!=null&&String(x).trim()!=='';const sale=!/rent/i.test(p.status||'')&&p.intent!='Rent';return `${[p.bhk,(p.ptype&&p.ptype!='Flat')?p.ptype:'Flat'].filter(n).join(' ')} · ${p.project||''}${n(p.locality)?', '+p.locality:''}${sale&&p.price?' · '+rs(p.price).replace(/ L$/,' Lakh'):p.rent?' · ₹'+Number(p.rent).toLocaleString('en-IN')+'/month':''}`};
 const pLoc=p=>{const d=p.details||{};const L=[];if(d.maps)L.push('📍 Location: '+d.maps);else L.push('📍 '+[p.project,p.locality].filter(Boolean).join(', '));if(p.landmark)L.push('🧭 Near '+p.landmark);return L};
 const pMedia=p=>[[p.reel_url,'📱 Reel'],[p.tour_url,'🎥 Virtual tour'],[p.video_url,'▶️ YouTube']].filter(x=>x[0]&&String(x[0]).trim()).map(x=>x[1]+': '+x[0]);
@@ -1970,8 +1950,9 @@ var DL_T=[['nol','No leads yet'],['enq','Enquiries received'],['vis','Visit sche
 var W=null;
 async function loadData(){
   if(Date.now()-loaded<120000&&WAPR.length)return;
+  var cp=sb.rpc('enq_counts').then(function(x){return x},function(){return {}});
   try{var r=await sb.from('properties').select('*').limit(2000);if(!r.error){WAPR=r.data||[]}}catch(e){}
-  try{var c=await sb.rpc('enq_counts');WAENQ={};(c.data||[]).forEach(function(x){WAENQ[x.property_id]=+x.n})}catch(e){}
+  try{var c=await cp;WAENQ={};(c.data||[]).forEach(function(x){WAENQ[x.property_id]=+x.n})}catch(e){}
   loaded=Date.now()}
 function text(){
   var c=W.c,k=W.k;

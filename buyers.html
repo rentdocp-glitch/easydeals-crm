@@ -97,7 +97,8 @@ label{font-size:12.5px;color:var(--mu)}
 textarea{resize:vertical}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://sfvpslsexobukgerkixi.supabase.co" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style id="ui2">
 /* ===== Premium UI layer (overrides only; markup & logic unchanged) ===== */
 :root{--bg:#f2f4fa;--card:#fff;--tx:#0f172a;--mu:#64748b;--bd:#e5e8f1;--pr:#1e3a8a;--pr2:#2563eb;--pr3:#3b82f6;--ok:#15803d;--wr:#b45309;--er:#b91c1c;
@@ -409,25 +410,38 @@ function showLogin(msg){
 async function login(){const {data,error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(error){$('#lerr').textContent='Wrong email or password.';return}boot(data.user)}
 async function logout(){await sb.auth.signOut();ME=null;showLogin()}
 async function boot(user){
+  const pre=fetchAll();pre.catch(()=>{}); // data starts loading while the profile is checked
   const {data:me}=await sb.from('profiles').select('*').eq('id',user.id).single();
   if(!me){showLogin('Profile not found.');return}
   if(me.role!='admin'){$('#app').innerHTML=`<div class="login"><h1>EasyDeals CRM</h1><p>This page is for admin only.</p><a class="btn p" href="./">Open main CRM</a></div>`;return}
   ME=me;ME.email=user.email||'';$('#dem').textContent=ME.email;$('#dnm').textContent=ME.name||'Admin';
   $('#hdr').style.display='flex';$('#nav').style.display='flex';
-  await reload(true);
+  await reload(true,pre);
 }
 
 /* ---------- data ---------- */
-async function all(t,sel,ord){let out=[],from=0;for(;;){let x=sb.from(t).select(sel||'*').range(from,from+999);if(ord)x=x.order(ord);const {data,error}=await x;if(error)throw error;out=out.concat(data||[]);if(!data||data.length<1000)break;from+=1000}return out}
-async function reload(first){
+async function all(t,sel,ord){
+  const page=async f=>{let x=sb.from(t).select(sel||'*').range(f,f+999);if(ord)x=x.order(ord);const {data,error}=await x;if(error)throw error;return data||[]};
+  let out=await page(0);if(out.length<1000)return out;
+  for(let f=1000;;f+=3000){const ps=await Promise.all([page(f),page(f+1000),page(f+2000)]);for(const p of ps){out=out.concat(p);if(p.length<1000)return out}}
+}
+/* All data for this page, asked for together. Only properties, buyers and closed owners are essential; the rest may fail quietly (null). */
+function fetchAll(){
+  const soft=q=>q.then(r=>r.error?null:r,()=>null),since=new Date(Date.now()-7*864e5).toISOString();
+  return Promise.all([all('properties','*','id'),all('buyer_leads','*','id'),
+    sb.from('leads').select('*').eq('status','deal_closed').then(({data,error})=>{if(error)throw error;return data||[]}),
+    soft(sb.from('leads').select('id',{count:'exact',head:true})),
+    soft(sb.from('buyer_history').select('buyer_id').like('note','💬 WhatsApp%').limit(5000)),
+    soft(sb.from('buyer_history').select('id',{count:'exact',head:true}).like('note','💬 WhatsApp sent%').gte('at',dayStart())),
+    soft(sb.from('call_events').select('*').eq('missed',true).eq('called_back',false).in('bucket',['paid_owner','buyer']).gte('at',since).order('at',{ascending:false})),
+    loadZA(true)]);
+}
+async function reload(first,pre){
   if(!first)toast('Refreshing…');
   try{
-    [PR,BL]=await Promise.all([all('properties','*','id'),all('buyer_leads','*','id'),loadZA(true)]);
-    const {data:ow,error}=await sb.from('leads').select('*').eq('status','deal_closed');if(error)throw error;OW=ow||[];
-    try{const {count}=await sb.from('leads').select('id',{count:'exact',head:true});OWN_N=count||0}catch(e){}
-    try{const {data:ws}=await sb.from('buyer_history').select('buyer_id').like('note','💬 WhatsApp%').limit(5000);WS=new Set((ws||[]).map(x=>x.buyer_id))}catch(e){}
-    try{const {count}=await sb.from('buyer_history').select('id',{count:'exact',head:true}).like('note','💬 WhatsApp sent%').gte('at',dayStart());SENT_T=count||0}catch(e){}
-    try{const since=new Date(Date.now()-7*864e5).toISOString();const {data:ce}=await sb.from('call_events').select('*').eq('missed',true).eq('called_back',false).in('bucket',['paid_owner','buyer']).gte('at',since).order('at',{ascending:false});CE=ce||[]}catch(e){CE=[]}
+    let own,ws,st,ce;
+    [PR,BL,OW,own,ws,st,ce]=await (pre||fetchAll());
+    if(own)OWN_N=own.count||0;if(ws)WS=new Set((ws.data||[]).map(x=>x.buyer_id));if(st)SENT_T=st.count||0;CE=(ce&&ce.data)||[];
   }catch(e){$('#app').innerHTML=`<div class="errc"><div class="ei">⚠️</div><div><b>Data did not load</b><div class="mu">${esc(e.message||e)}</div><div class="mu">Has the Step 1 SQL been run in Supabase?</div><div class="acts"><button class="p" onclick="reload()">⟳ Try again</button></div></div></div>`;return}
   render();
 }
@@ -619,7 +633,6 @@ function propDetail(p){
   ${l.map(b=>bCard(b,rp)).join('')||'<div class="empty"><div class="ei">🧑</div><b>No buyer leads yet</b></div>'}`;
 }
 const RAWG=id=>'https://rentdocp-glitch.github.io/easydeals-crm/media.html?p='+encodeURIComponent(id);
-const GAL=id=>{const p=P(id);return (p&&p.details&&p.details.gallery_url)||''};
 const hasG=p=>!!(p&&p.details&&p.details.gallery_url);
 async function mShort(id){const v=($('#mshort').value||'').trim();const p=P(id);if(!p)return;const d=Object.assign({},p.details||{},{gallery_url:v||null});const {error}=await sb.from('properties').update({details:d}).eq('id',id);if(error)return toast(error.message,1);p.details=d;toast(v?'Short link saved ✅':'Short link removed')}
 async function mList(id){
@@ -762,7 +775,6 @@ async function zpVal(px,required){
 
 
 /* ---------- service, welcome message, success fee, renewal ---------- */
-const SF_DEF=null; // success fee differs per client, entered in the CRM
 const paidOf=p=>(+p.plan_amount||0)+(dd(p).payments||[]).reduce((s,x)=>s+(+x.amt||0),0);
 const dueOf=p=>{const pk=+dd(p).package_amount||0;return pk?Math.max(0,pk-paidOf(p)):0};
 const dd=p=>p.details||{};
@@ -1503,6 +1515,8 @@ function csv(rows){if(!rows.length)return '';const k=Object.keys(rows[0]);return
 function dl(name,txt){if(window.EDApp&&EDApp.saveFile){try{if(EDApp.saveFile(name,'text/csv',btoa(unescape(encodeURIComponent('\ufeff'+txt))))==='ok')return}catch(e){}}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+txt],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
 function backup(){const d=today();dl(`easydeals-properties-${d}.csv`,csv(PR));setTimeout(()=>dl(`easydeals-buyer-leads-${d}.csv`,csv(BL)),600);toast('Backup is downloading ✅')}
 
+/* A newer copy of this page was found just after opening: reload once, but only if nothing has been touched yet. */
+if('serviceWorker' in navigator){let used=false;['pointerdown','keydown'].forEach(t=>addEventListener(t,()=>{used=true},{once:true,capture:true}));navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='page-updated'&&!used&&!window.__swr){window.__swr=1;location.reload()}})}
 sb.auth.getSession().then(({data:{session}})=>session?boot(session.user):showLogin());
 </script>
 

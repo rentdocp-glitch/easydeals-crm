@@ -1,8 +1,11 @@
-const CACHE = 'easydeals-v35';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'easydeals-v36';
+const SHELL = ['./', 'index.html', 'buyers.html', 'onboard.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
+// 'reload' skips the browser's HTTP cache, so a new version never stores an old page.
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE)
+    .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -13,30 +16,33 @@ self.addEventListener('activate', e => {
   );
 });
 
-// Pages (HTML): always try the network first, skipping the browser's HTTP cache,
-// so every fix reaches the team on the next open. If offline, use the saved copy.
-// Icons / manifest: saved copy first, refreshed in the background.
-// Supabase / CDN requests (other origins) are never cached, so data is always live.
+const stamp = r => r.headers.get('etag') || r.headers.get('last-modified') || '';
+
+// Saved copy opens at once (like an app). The live copy is checked in the background,
+// saved, and if it is different the open page is told, so a fix reaches the team on the same open.
+// Offline: the saved copy is used.
+// Supabase / CDN requests (other origins) are never touched, so data is always live.
 self.addEventListener('fetch', e => {
-  const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  const isPage = req.mode === 'navigate' || /\.html?$|\/$/.test(new URL(req.url).pathname);
-  if (isPage) {
-    e.respondWith(
-      fetch(req, { cache: 'no-store' }).then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
-        return res;
-      }).catch(() => caches.match(req).then(hit => hit || caches.match('index.html')))
-    );
-    return;
-  }
-  e.respondWith(
-    caches.match(req).then(hit => {
-      const net = fetch(req).then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
-        return res;
-      }).catch(() => hit);
-      return hit || net;
-    })
-  );
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  const isPage = req.mode === 'navigate' || /\.html?$|\/$/.test(url.pathname);
+  const key = isPage ? url.origin + url.pathname : req; // onboard.html?lead=1 and ?lead=2 are the same page
+  const saved = caches.open(CACHE).then(c => c.match(key));
+  const net = saved.then(async hit => {
+    const res = await fetch(req, isPage ? { cache: 'no-cache' } : undefined);
+    if (res.ok) {
+      await caches.open(CACHE).then(c => c.put(key, res.clone()));
+      if (isPage && hit && stamp(hit) !== stamp(res)) {
+        const page = await self.clients.get(e.resultingClientId || e.clientId);
+        if (page) page.postMessage('page-updated');
+      }
+    }
+    return res;
+  });
+  e.waitUntil(net.catch(() => {}));
+  e.respondWith(saved.then(hit => hit || net.catch(async err => {
+    const home = isPage && await caches.match('index.html');
+    if (home) return home;
+    throw err;
+  })));
 });
