@@ -1,0 +1,135 @@
+-- Fake-data test for supabase/proposed/06_direct_connect.sql. Run on a local throwaway database only.
+\set ON_ERROR_STOP 1
+begin;
+truncate dc_messages,dc_help,dc_links,dc_props,dc_people cascade; delete from buyer_history; delete from buyer_leads; delete from properties;
+update dc_settings set enabled=false,phone_number_id=null,waba_id=null,only_props=null,daily_cap=200; update dc_templates set status='DRAFT',meta_category=null;
+create function pg_temp.ok(c boolean, n text) returns void language plpgsql as $$ begin if c is not true then raise exception 'FAIL %', n; end if; raise notice 'PASS %', n; end $$;
+create function pg_temp.flush(good boolean default true, retry boolean default false) returns int language plpgsql as $$ declare x jsonb; n int:=0; begin
+  for x in select * from jsonb_array_elements(dc_claim(50)) loop n:=n+1; perform dc_sent((x->>'id')::bigint, good, case when good then 'out-'||(x->>'id') end, case when good then null else 'err' end, retry); end loop; return n; end $$;
+create sequence pg_temp.q;
+create function pg_temp.say(ph text, t text, pay text default null, ctx text default null, uid text default null) returns text language sql as $$
+  select dc_receive(jsonb_build_object('id','in-'||nextval('pg_temp.q'),'from',ph,'type',case when pay is null then 'text' else 'button' end,'text',t,'payload',pay,'context',ctx,'user_id',uid)) $$;
+create function pg_temp.prop(i text, ow text, o text, pl text default 'Direct Connect', st text default 'Available - Sale') returns void language sql as $$
+  insert into properties(id,status,intent,plan,project,locality,bhk,price,carpet,floor_no,total_floors,furnishing,owner_name,owner_phone,service_till,tour_url,details)
+  values(i,st,'Sale',pl,'Test Heights '||i,'Baner','2 BHK',8500000,780,'5','11','Semi Furnished',ow,o,dc_today()+50,'https://example.com/tour',
+   jsonb_build_object('facts',jsonb_build_array('1 covered parking','East facing','Lift and backup'),'dc',jsonb_build_object('yes_at',now()-interval '2 days','live_at',now()-interval '1 day'))) $$;
+create function pg_temp.lead(c text, p text, n text, ph text, r text default null) returns void language sql as $$
+  insert into buyer_leads(code,lead_date,property_id,source,buyer_name,buyer_phone,status,remarks) values(c,dc_today(),p,'99acres',n,ph,'New',r) $$;
+
+select pg_temp.prop('T-1','Test Owner','+91 90000 00001'), pg_temp.prop('T-2','Owner Two','9000000002','Platinum'), pg_temp.prop('T-3','Owner R','9000000003','Direct Connect','Available - Rent'), pg_temp.prop('T-4','Test Owner','9000000001');
+select pg_temp.lead('B1','T-1','Test Rahul','9800000001'), pg_temp.lead('B2','T-2','Old Plan','9800000002'), pg_temp.lead('B3','T-3','Rent Lead','9800000003'), pg_temp.lead('B4','T-1','Bad','12345'), pg_temp.lead('B5','T-1','Self','9000000001');
+insert into buyer_leads(code,lead_date,property_id,buyer_name,buyer_phone,status) values('B6',dc_today()-20,'T-1','Old import','9800000006','New');
+
+select pg_temp.ok((dc_tick()->>'off')::boolean,'switch off: nothing happens');
+do $$ begin update dc_settings set enabled=true; raise exception 'no'; exception when check_violation then raise notice 'PASS cannot switch on without a number'; end $$;
+do $$ begin update dc_settings set phone_number_id='1386142974589463'; raise exception 'no'; exception when check_violation then raise notice 'PASS rent number refused'; end $$;
+update dc_settings set phone_number_id='111', waba_id='222', enabled=true, open_hour=0, close_hour=24;
+select dc_tick(); select pg_temp.ok((select count(*)=0 from dc_links),'no approved template: nothing queued');
+update dc_templates set status='APPROVED', meta_category=category;
+select dc_tick(); select dc_tick();
+select pg_temp.ok((select array_agg(buyer_phone) from dc_links)=array['9800000001'],'only the right lead (no old plan, rent, bad number, owner, old import)');
+select pg_temp.ok((select body like '%Hello Test Rahul%₹85 Lakh%East facing%' and template='dc_buyer_details_v1' and body !~ '\{\{' from dc_messages),'full message text');
+select pg_temp.ok(pg_temp.flush()=1 and pg_temp.flush()=0,'sent once');
+select pg_temp.ok((select state='sent' and sent_at is not null from dc_links),'link sent');
+select pg_temp.ok((select status='New' from buyer_leads where code='B1') and (select count(*)=1 from buyer_history),'history note, lead status untouched');
+
+select id l1 from dc_links limit 1 \gset
+select pg_temp.ok(pg_temp.say('919800000009','Connect with Owner','dc:connect:'||:l1)='help','another phone cannot use this button');
+select pg_temp.ok((select state='sent' from dc_links where id=:l1),'still not connected');
+select pg_temp.ok(pg_temp.say('919800000001','Connect with Owner','dc:connect:'||:l1)='connected','button connects');
+select pg_temp.flush();
+select pg_temp.ok((select body like '%+91 9000000001%' and status='sent' and template is null from dc_messages where purpose='contact'),'buyer got owner number, free reply');
+select pg_temp.ok((select body like '%Test Rahul%+91 9800000001%' and phone='9000000001' and status='sent' from dc_messages where purpose='owner_lead'),'owner got buyer number');
+select pg_temp.ok((select yes_at is not null and yes_via='button' and buyer_told_at is not null and owner_told_at is not null from dc_links where id=:l1),'proof saved');
+select pg_temp.ok((select status='Contacted' from buyer_leads where code='B1'),'lead moved to Contacted');
+select pg_temp.ok(pg_temp.say('919800000001','Connect with Owner','dc:connect:'||:l1)='contact_again','second tap'); select pg_temp.flush();
+select pg_temp.ok((select count(*)=1 from dc_messages where purpose='owner_lead'),'owner not messaged twice');
+select dc_receive('{"id":"dup","from":"919800000001","type":"text","text":"hi"}');
+select pg_temp.ok(dc_receive('{"id":"dup","from":"919800000001","type":"text","text":"hi"}')='duplicate','same webhook twice');
+select pg_temp.ok(pg_temp.say('919800000001','ok')='help' and pg_temp.say('919800000001','Yes')='help','chat after connection goes to help');
+select pg_temp.ok((select count(*)=1 from dc_messages where phone='9800000001' and purpose='ack'),'one automatic thank-you only');
+
+-- typed YES, two properties, STOP
+select pg_temp.lead('C1','T-1','Test Priya','9800000011'); select dc_tick(); select pg_temp.flush();
+select pg_temp.ok(pg_temp.say('919800000011',' YES!! ')='connected','typed YES');
+select pg_temp.lead('C2','T-1','Test Amit','9800000012'),pg_temp.lead('C3','T-4','Test Amit','9800000012'); select dc_tick(); select pg_temp.flush();
+select pg_temp.ok(pg_temp.say('919800000012','haan')='which_property','YES with two properties asks which');
+select pg_temp.ok(pg_temp.say('919800000012','yes',null,(select wa_msg_id from dc_messages m join dc_links l on l.id=m.link_id where l.property_id='T-4' and l.buyer_phone='9800000012'))='connected','YES as a reply to one message');
+select pg_temp.ok((select state='connected' from dc_links where property_id='T-4' and buyer_phone='9800000012') and (select state='sent' from dc_links where property_id='T-1' and buyer_phone='9800000012'),'right property connected');
+select pg_temp.flush();
+select pg_temp.ok(pg_temp.say('919800000012','STOP')='stopped' and pg_temp.flush()=1,'STOP confirmed');
+select pg_temp.lead('C4','T-4','Test Amit','9800000012') ; select dc_tick();
+select pg_temp.ok((select count(*)=2 from dc_links where buyer_phone='9800000012'),'nothing new after STOP');
+
+-- hidden phone (username)
+select pg_temp.lead('D1','T-1','Test Hidden','9800000021'); select dc_tick(); select pg_temp.flush();
+select pg_temp.ok(pg_temp.say(null,'Connect with Owner','dc:connect:'||(select id from dc_links where buyer_phone='9800000021'),(select wa_msg_id from dc_messages where phone='9800000021'),'IN.abc')='connected','hidden phone: matched by the message replied to');
+select pg_temp.ok(pg_temp.say(null,'thanks',null,null,'IN.abc')='help','hidden phone: known afterwards');
+select pg_temp.ok((select phone='9800000021' from dc_messages where body='thanks'),'hidden phone: known afterwards (saved)');
+select pg_temp.ok(pg_temp.say(null,'hello',null,null,'IN.zzz')='unknown_sender','unknown hidden sender goes to help');
+
+-- owner pause / resume / sold
+select pg_temp.lead('E1','T-1','Test Wait','9800000031'); select dc_tick();
+select pg_temp.ok(pg_temp.say('919000000001','Pause enquiries','dc:pause:'||:l1)='paused','owner pause button');
+select pg_temp.ok((select paused_at is not null from dc_props where property_id='T-1') and not exists(select 1 from dc_props where property_id='T-4'),'only that property paused');
+select pg_temp.flush();
+select pg_temp.ok((select status='cancelled' from dc_messages where phone='9800000031') and (select state='closed' from dc_links where buyer_phone='9800000031'),'queued message to buyer cancelled');
+select pg_temp.ok(pg_temp.say('919800000012','start')='started','START');
+select pg_temp.ok(pg_temp.say('919800000012','x','dc:connect:'||(select id from dc_links where property_id='T-1' and buyer_phone='9800000012'))='not_live','tap while paused shares nothing');
+select pg_temp.ok((select state<>'connected' from dc_links where property_id='T-1' and buyer_phone='9800000012'),'not connected');
+select pg_temp.ok(pg_temp.say('919000000001','resume')='resumed','owner resume');
+select pg_temp.ok((select paused_at is null from dc_props where property_id='T-1'),'owner resume (saved)');
+select pg_temp.ok(pg_temp.say('919000000001','Property sold','dc:sold:'||:l1)='sold','sold goes to admin');
+select pg_temp.ok(exists(select 1 from dc_help where reason='owner_sold' and property_id='T-1'),'sold goes to admin (saved)');
+select pg_temp.ok((select status='Available - Sale' from properties where id='T-1'),'CRM status is not changed by itself');
+select pg_temp.ok(pg_temp.say('919000000001','sold')='sold_which','typed sold with two properties asks');
+update dc_props set sold_claim_at=null;
+
+-- reminder and 2-day check
+delete from dc_messages where phone='9800000012' and direction='in';
+update dc_links set state='sent', sent_at=now()-interval '26 hours' where buyer_phone='9800000012' and property_id='T-1';
+select dc_status((select wa_msg_id from dc_messages m join dc_links l on l.id=m.link_id where l.property_id='T-1' and l.buyer_phone='9800000012' and purpose='first'),'delivered');
+select pg_temp.ok((dc_tick()->>'reminders')::int=1 and (dc_tick()->>'reminders')::int=0,'one reminder');
+update dc_links set yes_at=now()-interval '50 hours' where id=:l1;
+select pg_temp.ok((dc_tick()->>'checks')::int=1 and (dc_tick()->>'checks')::int=0,'2-day check once');
+select pg_temp.flush();
+select pg_temp.ok((select count(*)=2 from dc_messages where link_id=:l1 and purpose='check' and status='sent'),'check to both');
+select pg_temp.ok(pg_temp.say('919800000001','Could not connect','dc:noconnect:'||:l1)='answer_noconnect','could not connect goes to help');
+select pg_temp.ok(exists(select 1 from dc_help where reason='no_connect'),'could not connect goes to help (saved)');
+select pg_temp.ok(pg_temp.say('919000000001','Visit done/planned','dc:visit:'||:l1)='answer_visit','owner answer');
+
+-- failures, office hours, cap, matched, missing details
+select pg_temp.flush();
+select pg_temp.lead('F1','T-1','Test Fail','9800000041'); select dc_tick(); select pg_temp.flush(false,true);
+select pg_temp.ok((select status='queued' and tries=1 and not_before>now() from dc_messages where phone='9800000041'),'temporary error is retried later');
+update dc_messages set not_before=now() where phone='9800000041'; select pg_temp.flush(false,false);
+select pg_temp.ok((select status='failed' from dc_messages where phone='9800000041') and exists(select 1 from dc_help where reason='not_delivered' and phone='9800000041'),'permanent error goes to help');
+select pg_temp.lead('F2','T-1','Test Night','9800000042'); select dc_tick();
+update dc_settings set open_hour=(extract(hour from now() at time zone 'Asia/Kolkata')::int+2)%23, close_hour=(extract(hour from now() at time zone 'Asia/Kolkata')::int+2)%23+1;
+select pg_temp.ok(pg_temp.flush()=0,'outside hours: held');
+update dc_settings set open_hour=0, close_hour=24, daily_cap=0; select pg_temp.ok(pg_temp.flush()=0,'daily limit: held');
+update dc_settings set daily_cap=200, only_props=array['T-4']; select pg_temp.flush();
+select pg_temp.ok((select status='cancelled' from dc_messages where phone='9800000042'),'trial list respected');
+update dc_settings set only_props=null;
+select pg_temp.lead('F3','T-1','Test Match','9800000043','Matched buyer from ED-1'); select dc_tick();
+select pg_temp.ok((select template='dc_buyer_matched_v1' from dc_messages where phone='9800000043'),'matched buyer gets the marketing text');
+update properties set carpet=null, sqft=null where id='T-4'; select pg_temp.lead('F4','T-4','Test Miss','9800000044'); select dc_tick(); select dc_tick();
+select pg_temp.ok((select count(*)=1 from dc_help where reason='details_missing'),'missing detail goes to help once');
+select dc_template_status('dc_buyer_details_v1','APPROVED','MARKETING');
+select pg_temp.lead('F5','T-1','Test Short','9800000045'); select dc_tick();
+select pg_temp.ok((select template='dc_buyer_short_v1' from dc_messages where phone='9800000045') and exists(select 1 from dc_help where reason='template_changed'),'category changed by Meta: short version used, admin told');
+
+-- rights
+set local role authenticated; set local request.uid='00000000-0000-0000-0000-000000000002';
+do $$ begin perform dc_screen(); raise exception 'x'; exception when others then if sqlerrm<>'only admin' then raise; end if; raise notice 'PASS telecaller refused'; end $$;
+select pg_temp.ok((select count(*)=0 from dc_messages),'telecaller reads no messages');
+do $$ begin perform dc_receive('{}'); raise exception 'x'; exception when insufficient_privilege then raise notice 'PASS app cannot fake a reply'; end $$;
+set local request.uid='00000000-0000-0000-0000-000000000001';
+select pg_temp.ok(jsonb_array_length(dc_screen()->'links')>5,'admin screen');
+do $$ begin update dc_settings set enabled=true; raise exception 'x'; exception when insufficient_privilege then raise notice 'PASS admin only through functions'; end $$;
+select dc_say('9800000001','Our team will call you today.');
+select pg_temp.ok((dc_chat('9800000001')#>>'{person,can_reply}')::boolean and jsonb_array_length(dc_chat('9800000001')->'messages')>5,'admin chat and reply');
+do $$ begin perform dc_say('9800000045','x'); raise exception 'x'; exception when others then if sqlerrm not like '%24 hours%' then raise; end if; raise notice 'PASS no free reply without a message from them'; end $$;
+reset role;
+select pg_temp.ok((select done_at is not null from dc_help where phone='9800000001' and reason='message' limit 1),'help closed by reply');
+rollback;

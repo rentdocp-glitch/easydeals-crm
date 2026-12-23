@@ -39,6 +39,6 @@
   const client={from:t=>new B(t),rpc:(n,a)=>new R(n,a),
     auth:{getSession:async()=>({data:{session:{user}}}),signInWithPassword:async()=>({data:{user},error:null}),signOut:async()=>({}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getUser:async()=>({data:{user}})},
     functions:{invoke:async()=>({data:{ok:false,reason:'mock'},error:null})},
-    channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){}};
+    storage:{from:()=>({list:async()=>({data:[]}),getPublicUrl:()=>({data:{}}),upload:async()=>({})})},channel:()=>({on(){return this},subscribe(){return this}}),removeChannel(){}};
   window.supabase={createClient:()=>client};
 })();
