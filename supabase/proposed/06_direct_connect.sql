@@ -20,6 +20,7 @@ create table if not exists public.dc_settings (
   open_hour int not null default 9 check (open_hour between 0 and 23),
   close_hour int not null default 20 check (close_hour between 1 and 24),
   reminder boolean not null default true,
+  allow_marketing boolean not null default false, -- if Meta moves a utility template to marketing: true = still send it (costs more), false = stop it and tell the admin
   only_props text[],                    -- trial run: only these properties; null = every live Direct Connect property
   updated_by uuid,
   updated_at timestamptz not null default now(),
@@ -164,8 +165,9 @@ E'Hello {{1}},\n\nThis is about the enquiry from {{2}}, shared with you on {{3}}
 on conflict (name) do nothing;
 
 -- ---------- small helpers ----------
+-- Indian mobile as 10 digits, or '' for anything else. A foreign number is never cut to 10 digits: that would be a stranger's number.
 create or replace function public.dc_p10(t text) returns text language sql immutable set search_path = '' as $$
-  select pg_catalog.right(pg_catalog.regexp_replace(pg_catalog.split_part(coalesce(t,''),'/',1), '\D', '', 'g'), 10) $$;
+  select coalesce((pg_catalog.regexp_match(pg_catalog.regexp_replace((pg_catalog.regexp_split_to_array(coalesce(t,''), '[/,;]'))[1], '\D', '', 'g'), '^(?:0|91|0091|910)?([6-9]\d{9})$'))[1], '') $$;
 create or replace function public.dc_today() returns date language sql stable set search_path = '' as $$
   select (pg_catalog.now() at time zone 'Asia/Kolkata')::date $$;
 -- Meta refuses line breaks and long runs of spaces inside a template value.
@@ -193,7 +195,8 @@ create or replace function public.dc_is_live(p public.properties) returns boolea
     and (select s.only_props is null or p.id = any(s.only_props) from dc_settings s where s.id = 1), false) $$;
 
 create or replace function public.dc_ok(p_name text) returns boolean language sql stable set search_path = public as $$
-  select exists (select 1 from dc_templates where name = p_name and status = 'APPROVED' and coalesce(meta_category, category) = category) $$;
+  select exists (select 1 from dc_templates where name = p_name and status = 'APPROVED'
+    and (coalesce(meta_category, category) = category or p_name = 'dc_owner_buyer_v1' or (select allow_marketing from dc_settings where id = 1))) $$;  -- the owner is always told once a buyer has said yes
 
 create or replace function public.dc_need_help(p_phone text, p_who text, p_link bigint, p_prop text, p_reason text, p_note text) returns void
 language sql set search_path = public as $$
@@ -221,7 +224,7 @@ begin
   insert into dc_messages (direction, phone, who, link_id, property_id, purpose, template, params, buttons, body, urgent, dedupe)
   values ('out', case p_who when 'buyer' then p_link.buyer_phone else p_link.owner_phone end, p_who, p_link.id, p_link.property_id, p_purpose, p_template, to_jsonb(p_params),
     (select jsonb_agg(jsonb_build_object('id','dc:'||(x->>'act')||':'||p_link.id,'title',x->>'title')) from jsonb_array_elements(t.buttons) x),
-    b, p_urgent, p_purpose||':'||p_who||':'||p_link.id)
+    b, p_urgent, p_purpose||':'||p_who||':'||p_link.id||':'||coalesce(p_link.buyer_id,0))
   on conflict (dedupe) do nothing;
 end $$;
 
@@ -244,6 +247,14 @@ begin
     perform dc_need_help(r.phone, r.who, r.link_id, r.property_id, 'not_sent', r.error);
   end loop;
 
+  -- a number that is not an Indian mobile cannot be messaged by this system: tell the admin once
+  for r in select bl.id, bl.buyer_name, bl.buyer_phone, bl.code, pr.id as pid from buyer_leads bl join properties pr on pr.id = bl.property_id
+    where bl.created_at > now() - interval '24 hours' and bl.status = 'New' and pr.plan = 'Direct Connect' and dc_is_live(pr)
+      and bl.created_at >= (pr.details #>> '{dc,live_at}')::timestamptz and coalesce(bl.lead_date, dc_today()) >= dc_today() - 1 and dc_p10(bl.buyer_phone) = ''
+      and not exists (select 1 from dc_help h where h.reason = 'bad_phone' and h.phone = '#'||bl.id) limit 50 loop
+    insert into dc_help (phone, who, property_id, reason, note) values ('#'||r.id, 'buyer', r.pid, 'bad_phone', coalesce(r.code||' ','')||coalesce(r.buyer_name,'Buyer')||': '||coalesce(nullif(r.buyer_phone,''),'no number')||'. Not an Indian mobile number, so no message was sent. Contact by hand.');
+  end loop;
+
   for r in
     select bl.id as bid, pr.id as pid from buyer_leads bl join properties pr on pr.id = bl.property_id
     where bl.created_at > now() - interval '24 hours' and bl.status = 'New'
@@ -253,9 +264,12 @@ begin
       and dc_p10(bl.buyer_phone) ~ '^[6-9]\d{9}$' and dc_p10(bl.buyer_phone) <> dc_p10(pr.owner_phone)
       and coalesce(bl.remarks,'') !~* 'not a buyer'
       and not (coalesce(pr.intent,'') = 'Both' and coalesce(bl.requirement,'') ~* '\m(rent|rental|lease)\M')
-      and not exists (select 1 from dc_links x where x.property_id = pr.id and x.buyer_phone = dc_p10(bl.buyer_phone))
+      and not exists (select 1 from dc_links x where x.property_id = pr.id and x.buyer_phone = dc_p10(bl.buyer_phone)
+        -- the same buyer may ask again later: allowed when the earlier try was closed, or got no answer for 3 days
+        and not (x.buyer_id is distinct from bl.id and coalesce(x.buyer_id,0) < bl.id and (x.state = 'closed' or (x.state = 'sent' and x.sent_at < now() - interval '3 days'))))
       and not exists (select 1 from dc_people x where x.phone = dc_p10(bl.buyer_phone) and x.blocked_at is not null)
-      and not exists (select 1 from buyer_history h where h.buyer_id = bl.id and (h.note like '💬 WhatsApp%' or h.note like '🤝 Direct Connect%'))  -- already handled by hand
+      and not exists (select 1 from buyer_history h where h.at > now() - interval '30 days' and h.buyer_id in (select o.id from buyer_leads o where o.id = bl.id or (o.property_id = bl.property_id and dc_p10(o.buyer_phone) = dc_p10(bl.buyer_phone)))
+        and h.by_id is not null and (h.note like '💬 WhatsApp%' or h.note like '🤝 Direct Connect%'))  -- already handled by hand
     order by bl.id limit 100
   loop
     begin
@@ -266,6 +280,7 @@ begin
       v := array[dc_clean(p.bhk), dc_clean(p.project,60), dc_clean(p.locality,60), dc_price(p.price), trim_scale(round(coalesce(nullif(p.carpet,0), nullif(p.sqft,0))))::text,
                  dc_clean(p.floor_no), dc_clean(p.total_floors), dc_clean(p.furnishing)];
       if exists (select 1 from unnest(v) x where coalesce(x,'') = '') then
+        if exists (select 1 from dc_help h where h.reason = 'details_missing' and h.phone = dc_p10(b.buyer_phone) and h.property_id = p.id and h.created_at > now() - interval '2 days') then continue; end if;
         perform dc_need_help(dc_p10(b.buyer_phone), 'buyer', null, p.id, 'details_missing', 'Price, area, floor or furnishing is not filled, so the message to '||dc_name(b.buyer_name,'this buyer')||' was not sent. Fill it, or send by hand.');
         continue;
       end if;
@@ -283,8 +298,10 @@ begin
       if tpl is null then continue; end if;   -- no approved template yet: tried again next minute
       insert into dc_links (property_id, buyer_id, buyer_phone, buyer_name, owner_phone, owner_name, matched)
       values (p.id, b.id, dc_p10(b.buyer_phone), dc_name(b.buyer_name,null), dc_p10(p.owner_phone), dc_name(p.owner_name,null), is_match)
-      on conflict (property_id, buyer_phone) do nothing returning * into l;
+      on conflict (property_id, buyer_phone) do update set buyer_id = excluded.buyer_id, buyer_name = excluded.buyer_name, owner_phone = excluded.owner_phone, owner_name = excluded.owner_name,
+        matched = excluded.matched, state = 'queued', closed_reason = null, sent_at = null, reminded_at = null where dc_links.state in ('closed','sent') returning * into l;
       if l.id is null then continue; end if;
+      update dc_help set done_at = now() where reason = 'details_missing' and phone = l.buyer_phone and property_id = l.property_id and done_at is null;
       perform dc_queue(l, 'buyer', 'first', tpl, v);
       n1 := n1 + 1;
     exception when others then
@@ -366,7 +383,7 @@ begin
   end if;
 end $$;
 
-create or replace function public.dc_sent(p_id bigint, p_ok boolean, p_wa_id text, p_error text default null, p_retry boolean default false) returns void
+create or replace function public.dc_sent(p_id bigint, p_ok boolean, p_wa_id text, p_error text default null, p_retry boolean default false, p_wait int default null) returns void
 language plpgsql security definer set search_path = public as $$
 declare m dc_messages;
 begin
@@ -380,6 +397,8 @@ begin
     elsif m.purpose = 'contact' then update dc_links set buyer_told_at = coalesce(buyer_told_at, now()) where id = m.link_id;
     elsif m.purpose = 'owner_lead' then update dc_links set owner_told_at = coalesce(owner_told_at, now()) where id = m.link_id;
     end if;
+  elsif p_wait is not null then   -- a problem with our own account: keep the message until it is solved (dc_claim drops it after 36 hours)
+    update dc_messages set status = 'queued', tries = tries - 1, sent_at = null, not_before = now() + p_wait * interval '1 minute', error = p_error where id = m.id;
   elsif p_retry and m.tries < 3 then
     update dc_messages set status = 'queued', not_before = now() + m.tries * interval '3 minutes', error = p_error where id = m.id;
   else
@@ -443,7 +462,7 @@ end $$;
 
 -- m = {id, from, user_id, type, text, payload, context}
 create or replace function public.dc_receive(m jsonb) returns text language plpgsql security definer set search_path = public as $$
-declare ph text; uid text := nullif(m->>'user_id',''); txt text := coalesce(m->>'text',''); t text; act text; lid bigint; l dc_links; mid bigint; is_owner boolean; props text[]; n int; w text; sign text := E'\n\nTeam Easy Deals'; ctx dc_messages;
+declare ph text; uid text := nullif(m->>'user_id',''); txt text := coalesce(m->>'text',''); t text; act text; lid bigint; l dc_links; mid bigint; is_owner boolean; props text[]; n int; w text; sign text := E'\n\nTeam Easy Deals'; ctx dc_messages; raw text; yes boolean; no boolean; lastout dc_messages; btn jsonb; p properties;
 begin
   if not exists (select 1 from dc_settings where id = 1 and phone_number_id is not null) then return 'not_configured'; end if;
   if coalesce(m->>'id','') = '' then return 'ignored'; end if;
@@ -455,7 +474,7 @@ begin
   insert into dc_messages (direction, phone, body, status, wa_msg_id, urgent) values ('in', ph, left(case when txt = '' then '['||coalesce(m->>'type','message')||']' else txt end, 4000), 'received', m->>'id', true)
   on conflict (wa_msg_id) do nothing returning id into mid;
   if mid is null then return 'duplicate'; end if;
-  if ph is null then perform dc_need_help(null,null,null,null,'unknown_sender',txt); return 'unknown_sender'; end if;
+  if ph is null then perform dc_need_help(null,null,null,null,'unknown_sender',coalesce('+'||nullif(m->>'from','')||': ','')||txt); return 'unknown_sender'; end if;
 
   if uid is not null then update dc_people set wa_user_id = null where wa_user_id = uid and phone <> ph; end if;
   insert into dc_people (phone, wa_user_id, last_in_at) values (ph, uid, now())
@@ -464,6 +483,11 @@ begin
   select coalesce(array_agg(id order by id), '{}') into props from properties where plan = 'Direct Connect' and dc_p10(owner_phone) = ph and details #>> '{dc,live_at}' is not null and status !~* '^\s*sold';
   is_owner := cardinality(props) > 0;
   t := lower(btrim(regexp_replace(txt, '[^[:alnum:]]+', ' ', 'g')));
+  raw := btrim(regexp_replace(txt, '[\s.!,।👍🙏]+', ' ', 'g'));   -- Hindi and Marathi letters
+  yes := t ~ '^(yes+|y|ya|yeah|yep|ok yes|ha+n?|ho|hoy|ji haan|haan ji|ji ha|connect|connect me|connect with owner)( (please|pls|plz|sir|madam|mam|maam|ji|connect|connect me|connect with owner|share|share number|share contact|send|send number))*$'
+         or raw in ('हो','होय','हां','हाँ','हा','जी','जी हाँ','जी हां','यस');
+  no := t ~ '^(no|nahi|nahin|nako|not interested|close|close my enquiry)( (please|sir|madam|ji|thanks|thank you|interested|not interested))*$' or raw in ('नाही','नको','नहीं','नही','नहीं चाहिए');
+  select * into lastout from dc_messages where phone = ph and direction = 'out' and status in ('sent','delivered','read') order by id desc limit 1;
 
   -- 1) a button: it must belong to this very phone number
   if coalesce(m->>'payload','') ~ '^dc:[a-z]+:\d{1,15}$' then
@@ -473,19 +497,32 @@ begin
   end if;
 
   -- 2) the same thing typed
-  if act is null and t ~ '^(stop|unsubscribe|opt out|band karo|band kar do|mat bhejo)( |$)' and length(t) < 40 then act := 'stop';
+  if act is null and t ~ '^(stop|unsubscribe|opt out|band karo|band kar do|mat bhejo|band kara)( |$)' and length(t) < 40 or raw in ('बंद करो','बंद करा','थांबा','स्टॉप') then act := 'stop';
   elsif act is null and t in ('start','subscribe') then act := 'start';
   elsif act is null and is_owner and t in ('pause','pause enquiries') then act := 'pause';
   elsif act is null and is_owner and t in ('resume','resume enquiries') then act := 'resume';
   elsif act is null and is_owner and t in ('sold','property sold') then act := 'sold';
-  elsif act is null and t in ('yes','y','ya','yes please','ok yes','haan','han','haa','ha','ji haan','haan ji','connect','connect with owner') then
+  elsif act is null and (yes or no) and lastout.purpose = 'check' and lastout.who = 'buyer' and ctx.id is not distinct from null then
+    act := case when yes then 'spoke' else 'noconnect' end; select * into l from dc_links where id = lastout.link_id;
+  elsif act is null and no then
+    select count(*) into n from dc_links where buyer_phone = ph and state = 'sent' and sent_at > now() - interval '30 days';
+    if ctx.link_id is not null and ctx.who = 'buyer' and ctx.purpose in ('first','reminder') then select * into l from dc_links where id = ctx.link_id and buyer_phone = ph and state = 'sent';
+    elsif n = 1 then select * into l from dc_links where buyer_phone = ph and state = 'sent' and sent_at > now() - interval '30 days'; end if;
+    if l.id is not null then act := 'close'; end if;
+  elsif act is null and yes then
     select count(*) into n from dc_links where buyer_phone = ph and state in ('sent','connected') and sent_at > now() - interval '30 days';
+    if not exists (select 1 from dc_links where buyer_phone = ph and state = 'sent' and sent_at > now() - interval '30 days') and ctx.link_id is null then n := 0; end if; -- all connected already: a normal reply
     if ctx.link_id is not null and ctx.who = 'buyer' and ctx.purpose in ('first','reminder') then select * into l from dc_links where id = ctx.link_id and buyer_phone = ph;
     elsif n = 1 then select * into l from dc_links where buyer_phone = ph and state in ('sent','connected') and sent_at > now() - interval '30 days'; 
       if l.state = 'connected' then l := null; end if; -- a "yes" in a later chat is not a new request
     elsif n > 1 then
       update dc_messages set who = 'buyer' where id = mid;
-      perform dc_reply(ph,'buyer',null,null,'reply','You have enquired about more than one property. Please tap “Connect with Owner” on the message of the property you want.'||sign);
+      perform dc_reply(ph,'buyer',null,null,'reply','You have enquired about more than one property. Please choose the property whose owner you want to speak with. Your name and number will be shared with that owner.'||sign);
+      -- the newest three as buttons (WhatsApp allows 3 buttons, 20 letters each)
+      select jsonb_agg(jsonb_build_object('id','dc:connect:'||x.id,'title',x.title)) into btn from (
+        select z.id, case when count(*) over (partition by z.title) > 1 then left(z.title,12)||' '||left(z.property_id,7) else z.title end as title
+        from (select k.id, k.property_id, left(dc_clean(q.project,60),20) as title from dc_links k join properties q on q.id = k.property_id where k.buyer_phone = ph and k.state = 'sent' and k.sent_at > now() - interval '30 days' and dc_is_live(q) order by k.id desc limit 3) z) x;
+      update dc_messages set buttons = btn where id = (select max(id) from dc_messages where phone = ph and direction = 'out' and purpose = 'reply') and btn is not null;
       perform dc_need_help(ph,'buyer',null,null,'message',txt); return 'which_property';
     end if;
     if l.id is not null then act := 'connect'; end if;
@@ -509,6 +546,7 @@ begin
     return 'stopped';
   elsif act = 'start' then
     update dc_people set blocked_at = null where phone = ph;
+    if is_owner then perform dc_owner_state(x,'resume') from unnest(props) x; end if;
     perform dc_reply(ph,w,l.id,l.property_id,'reply','You will receive messages from Easy Deals again.'||sign); return 'started';
   elsif act = 'connect' then
     update dc_people set blocked_at = null where phone = ph;   -- they are asking for this themselves
@@ -544,7 +582,8 @@ begin
   -- 3) anything else is for a person to read
   perform dc_need_help(ph,w,l.id,coalesce(l.property_id, case when w = 'owner' then props[1] end),'message',txt);
   if not exists (select 1 from dc_messages where phone = ph and direction = 'out' and purpose in ('ack','chat') and created_at > now() - interval '24 hours') then
-    perform dc_reply(ph,w,l.id,l.property_id,'ack','Thank you for your message. Our team will reply to you soon.'||case when w = 'buyer' and l.state = 'sent' then ' To connect with the owner now, tap “Connect with Owner” above or reply YES.' else '' end||sign);
+    perform dc_reply(ph,w,l.id,l.property_id,'ack','Thank you for your message. Our team will reply to you soon.'||case when w = 'buyer' and l.state = 'sent' then E'\n\nTo connect with the owner of the property you asked about, tap the button below. Your name and number will be shared with the owner.' else '' end||sign);
+    if w = 'buyer' and l.state = 'sent' then update dc_messages set buttons = jsonb_build_array(jsonb_build_object('id','dc:connect:'||l.id,'title','Connect with Owner')) where id = (select max(id) from dc_messages where phone = ph and direction = 'out' and purpose = 'ack'); end if;
   end if;
   return 'help';
 end $$;
@@ -552,11 +591,15 @@ end $$;
 -- Meta tells us when a template is approved, rejected or moved to another category.
 create or replace function public.dc_template_status(p_name text, p_status text, p_category text default null, p_note text default null) returns void
 language plpgsql security definer set search_path = public as $$
-declare t dc_templates;
+declare t dc_templates; st text := case upper(p_status) when 'REINSTATED' then 'APPROVED' when 'UNPAUSED' then 'APPROVED' when 'FLAGGED' then null else upper(p_status) end; was text;
 begin
-  update dc_templates set status = coalesce(upper(p_status), status), meta_category = coalesce(upper(p_category), meta_category), note = p_note, updated_at = now() where name = p_name returning * into t;
+  select status into was from dc_templates where name = p_name;
+  update dc_templates set status = coalesce(st, status), meta_category = coalesce(upper(p_category), meta_category), note = p_note, updated_at = now() where name = p_name returning * into t;
   if t.name is not null and t.meta_category is distinct from t.category and t.meta_category is not null then
-    perform dc_need_help(null,null,null,null,'template_changed',t.name||' is now '||t.meta_category||' at Meta, so it is not being sent.');
+    perform dc_need_help(null,null,null,null,'template_changed',t.name||' is now '||t.meta_category||' at Meta'||case when dc_ok(t.name) then ', so it costs more. It is still being sent.' else ', so it is not being sent. Settings has an option to send it anyway at the marketing rate.' end);
+  end if;
+  if t.status in ('REJECTED','PAUSED','DISABLED') and t.status is distinct from was then
+    perform dc_need_help(null,null,null,null,'template_changed',t.name||' is '||t.status||' at Meta'||coalesce(' ('||p_note||')','')||', so it is not being sent.');
   end if;
 end $$;
 
@@ -573,6 +616,7 @@ begin
     enabled = coalesce((p->>'enabled')::boolean, enabled),
     daily_cap = coalesce((p->>'daily_cap')::int, daily_cap),
     reminder = coalesce((p->>'reminder')::boolean, reminder),
+    allow_marketing = coalesce((p->>'allow_marketing')::boolean, allow_marketing),
     only_props = case when p ? 'only_props' then (select array_agg(x) from jsonb_array_elements_text(p->'only_props') x) else only_props end,
     updated_by = auth.uid(), updated_at = now() where id = 1;
 end $$;

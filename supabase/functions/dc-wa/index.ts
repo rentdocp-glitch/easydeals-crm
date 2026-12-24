@@ -11,18 +11,25 @@
 type Json = Record<string, any>;
 const env = (k: string) => Deno.env.get(k) ?? "";
 const GRAPH = () => `https://graph.facebook.com/${env("DC_GRAPH_VERSION") || "v26.0"}`;
+// Any address may ask, because access depends on the signed-in admin's token, not on cookies. So moving the CRM does not break this.
 const CORS = {
-  "Access-Control-Allow-Origin": "https://rentdocp-glitch.github.io",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version, x-region",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
+// Supabase is replacing the old keys (anon, service_role) in early 2027. New ones are used when present.
+const newKey = (k: string): string => { try { const o = JSON.parse(env(k)); return o.default ?? Object.values(o)[0] ?? ""; } catch { return ""; } };
+const serviceKey = () => newKey("SUPABASE_SECRET_KEYS") || env("SUPABASE_SERVICE_ROLE_KEY");
+const publicKey = () => newKey("SUPABASE_PUBLISHABLE_KEYS") || env("SUPABASE_ANON_KEY");
+
 async function db(path: string, body?: Json, jwt?: string): Promise<any> {
-  const key = jwt ? env("SUPABASE_ANON_KEY") : env("SUPABASE_SERVICE_ROLE_KEY");
+  const key = jwt ? publicKey() : serviceKey();
+  const bearer = jwt || (key.startsWith("sb_") ? "" : key);   // a new-style key goes in apikey only
   const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/${path}`, {
     method: body ? "POST" : "GET",
-    headers: { apikey: key, Authorization: `Bearer ${jwt || key}`, "Content-Type": "application/json" },
+    headers: { apikey: key, ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}), "Content-Type": "application/json" },
     body: body && JSON.stringify(body),
   });
   const t = await r.text();
@@ -72,7 +79,7 @@ async function flush(rounds: number): Promise<{ sent: number; failed: number }> 
     const list = await rpc("dc_claim", { p_limit: 10 }) as Json[];
     if (!list?.length) break;
     await Promise.all(list.map(async (m) => {
-      let ok = false, retry = false, id: string | null = null, error: string | null = null;
+      let ok = false, retry = false, wait: number | null = null, id: string | null = null, error: string | null = null;
       try {
         const r = await fetch(`${GRAPH()}/${m.phone_number_id}/messages`, {
           method: "POST", signal: AbortSignal.timeout(15000),
@@ -85,8 +92,9 @@ async function flush(rounds: number): Promise<{ sent: number; failed: number }> 
         if (!ok) {
           const code = j.error?.code ?? -1;
           error = `${code} ${j.error?.error_data?.details ?? j.error?.message ?? "HTTP " + r.status}`.slice(0, 300);
-          retry = BUSY.includes(code) || ACCOUNT.includes(code) || r.status === 429;
+          retry = BUSY.includes(code) || r.status === 429;
           if (ACCOUNT.includes(code)) {
+            wait = 30;
             await rpc("dc_need_help", { p_phone: null, p_who: null, p_link: null, p_prop: null, p_reason: "account_problem", p_note: error });
           }
         }
@@ -95,26 +103,27 @@ async function flush(rounds: number): Promise<{ sent: number; failed: number }> 
         error = "No answer from WhatsApp; may or may not have been sent. " + (e as Error).message;
       }
       ok ? out.sent++ : out.failed++;
-      await rpc("dc_sent", { p_id: m.id, p_ok: ok, p_wa_id: id, p_error: error, p_retry: retry });
+      await rpc("dc_sent", { p_id: m.id, p_ok: ok, p_wa_id: id, p_error: error, p_retry: retry, p_wait: wait });
     }));
   }
   return out;
 }
 
 // ---------- receiving ----------
+const clean = (t: string) => t.replaceAll("\u0000", "");   // the database cannot store this character
 function readMessage(m: Json, contact: Json | undefined): Json | null {
   if (!m.id || m.type === "reaction" || m.type === "system") return null;
   const media = m[m.type] ?? {};
   return {
     id: m.id, from: m.from ?? null, user_id: m.from_user_id ?? contact?.user_id ?? null, type: m.type, context: m.context?.id ?? null,
-    text: m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? (media.caption ? `[${m.type}] ${media.caption}` : `[${m.type}]`),
+    text: clean(m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? (media.caption ? `[${m.type}] ${media.caption}` : `[${m.type}]`)),
     payload: m.button?.payload ?? m.interactive?.button_reply?.id ?? null,
   };
 }
 
 async function webhook(body: Json): Promise<number> {
   const s = await settings();
-  let got = 0;
+  let got = 0, bad = "";
   for (const e of body.entry ?? []) for (const c of e.changes ?? []) {
     const v = c.value ?? {};
     if (c.field === "message_template_status_update") {
@@ -124,7 +133,7 @@ async function webhook(body: Json): Promise<number> {
     } else if (c.field === "messages" && s.phone_number_id && String(v.metadata?.phone_number_id) === s.phone_number_id) {
       for (const m of v.messages ?? []) {
         const x = readMessage(m, v.contacts?.[0]);
-        if (x) { await rpc("dc_receive", { m: x }); got++; }
+        if (x) try { await rpc("dc_receive", { m: x }); got++; } catch (e) { bad = (e as Error).message; }
       }
       for (const st of v.statuses ?? []) {
         const err = st.errors?.[0];
@@ -134,6 +143,7 @@ async function webhook(body: Json): Promise<number> {
       }
     }
   }
+  if (bad) { if (got) await flush(2); throw new Error(bad); }   // the others are done; Meta sends this one again
   return got;
 }
 
@@ -182,6 +192,10 @@ export async function handle(req: Request): Promise<Response> {
   if (way === "tick") {
     if (!same(env("DC_CRON_KEY"), req.headers.get("x-dc-key") ?? "")) return new Response("forbidden", { status: 403 });
     const did = await rpc("dc_tick");
+    // Read approvals every half hour, in case a notice from Meta was missed. A failure here must not stop the messages.
+    if (new Date().getMinutes() % 30 === 0) {
+      try { const s = await settings(); if (s.waba_id) await syncTemplates(s.waba_id); } catch (e) { console.error("dc-wa templates:", (e as Error).message); }
+    }
     return json({ did, ...(await flush(20)) });
   }
 

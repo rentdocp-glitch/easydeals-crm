@@ -791,12 +791,14 @@ const inr=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 const DC_PLAN='Direct Connect',DC_FEE=4999,DC_SF=15000,DC_MONTHS=2;
 const isDC=p=>!!p&&p.plan==DC_PLAN;
 const dcOf=p=>dd(p).dc||{};
+// Indian mobile as 10 digits, else ''. A foreign number is never cut to its last 10 digits: that would be a stranger's number.
+const dcPh=v=>{const m=String(v||'').split(/[\/,;]/)[0].replace(/\D/g,'').match(/^(?:0|91|0091|910)?([6-9]\d{9})$/);return m?m[1]:''};
 // 23 Dec -> 22 Feb. If the month is shorter (31 Dec), the last day of that month is used.
 const dcEnd=s=>{const [y,m,d]=String(s||'').split('-').map(Number);if(!y||!m||!d)return '';const last=new Date(Date.UTC(y,m-1+DC_MONTHS+1,0)).getUTCDate();return new Date(Date.UTC(y,m-1+DC_MONTHS,d>last?last:d-1)).toISOString().slice(0,10)};
 const has=v=>v!=null&&String(v).trim()!=='';
 function dcItems(p){const d=dd(p),plot=/plot/i.test(p.ptype||'');
   return [['yes','Owner said YES to sharing the number',!!dcOf(p).yes_at],
-    ['phone','Owner WhatsApp number (10 digits)',ph10(p.owner_phone).length==10],
+    ['phone','Owner WhatsApp number (Indian mobile, 10 digits)',!!dcPh(p.owner_phone)],
     ['info',plot?'Price and area':'Price, area, floor and furnishing',+p.price>0&&+(p.carpet||p.sqft)>0&&(plot||(has(p.floor_no)&&has(p.total_floors)&&has(p.furnishing)))],
     ['listing','At least one portal listing ID',[p.id_99acres,p.id_magicbricks,p.id_housing].some(has)],
     ['fee','Dates, plan fee and success fee',has(d.service_start)&&has(p.service_till)&&String(p.service_till).slice(0,10)>d.service_start&&+d.package_amount>0&&+d.success_fee>0],
@@ -1080,17 +1082,23 @@ let DW={mode:null,data:null,notes:{},seg:'leads',chat:null,at:0},dcTimer=null;
 const DN={sent:'💬 WhatsApp sent: Property details (Direct Connect)',yes:'🤝 Direct Connect: buyer said yes',buyer:'🤝 Direct Connect: owner number sent to buyer',owner:'🤝 Direct Connect: buyer number sent to owner',no:'🤝 Direct Connect: buyer said no'};
 const dcIsLive=p=>dcMine(p)&&!dcOf(p).paused_at&&/^available/i.test(p.status||'')&&!(p.service_till&&String(p.service_till).slice(0,10)<today());
 const dcMine=p=>isDC(p)&&!!dcOf(p).live_at&&!/rent/i.test(p.status||'')&&p.intent!='Rent';
-const dcLead=b=>{const p=P(b.property_id);return dcMine(p)&&ph10(b.buyer_phone).length==10&&ph10(b.buyer_phone)!=ph10(p.owner_phone)&&!/not a buyer/i.test(b.remarks||'')&&!(p.intent=='Both'&&/\b(rent|rental|lease)\b/i.test(b.requirement||''))};
+const dcLead=b=>{const p=P(b.property_id);return dcMine(p)&&(!dcPh(b.buyer_phone)||dcPh(b.buyer_phone)!=dcPh(p.owner_phone))&&!/not a buyer/i.test(b.remarks||'')&&!(p.intent=='Both'&&/\b(rent|rental|lease)\b/i.test(b.requirement||''))};
 function dcLeads(){const seen=new Set(),from=new Date(Date.now()-60*864e5).toISOString().slice(0,10);
-  return BL.filter(b=>dcLead(b)&&String(b.lead_date||'')>=from).sort((a,b)=>b.id-a.id).filter(b=>{const k=wqKey(b);if(seen.has(k))return false;seen.add(k);return true})}
-const dcStep=b=>{const n=DW.notes[b.id]||{};return n.no||b.status=='Not Interested'?'no':n.yes?(n.buyer&&n.owner?'done':'share'):n.sent||WS.has(b.id)?'wait':b.status=='New'||b.status=='Contacted'?'new':'other'};
-const dcTodo=()=>DW.mode=='auto'?(DW.data.help||[]).length:dcLeads().filter(b=>dcIsLive(P(b.property_id))&&!WS.has(b.id)&&b.status=='New').length;
+  return BL.filter(b=>dcLead(b)&&String(b.lead_date||'')>=from).sort((a,b)=>b.id-a.id).filter(b=>{const k=dcKey(b);if(seen.has(k))return false;seen.add(k);return true})}
+const dcKey=b=>(dcPh(b.buyer_phone)||'#'+b.id)+'|'+(b.property_id||'');
+// The same buyer often comes from two portals: steps done on any of those entries count for all of them.
+let dcIx={};
+const dcSame=b=>{if(dcIx.of!==BL||dcIx.n!=BL.length){const m=new Map();BL.forEach(x=>{if(!dcMine(P(x.property_id)))return;const k=dcKey(x);m.has(k)?m.get(k).push(x):m.set(k,[x])});dcIx={of:BL,n:BL.length,m}}const l=dcIx.m.get(dcKey(b))||[];return l.includes(b)?l:l.concat(b)};
+const dcNotes=b=>dcSame(b).reduce((m,x)=>{const n=DW.notes[x.id]||{};Object.keys(n).forEach(k=>{if(!m[k]||n[k]>m[k])m[k]=n[k]});if(!m.sent&&WS.has(x.id))m.sent0=1;return m},{});
+const dcStep=b=>{const n=dcNotes(b);return !dcPh(b.buyer_phone)?'bad':(n.no&&!(n.yes>n.no))||b.status=='Not Interested'?'no':n.yes?(n.buyer&&n.owner?'done':'share'):n.sent||n.sent0?'wait':b.status=='New'||b.status=='Contacted'?'new':'other'};
+const dcTodo=()=>DW.mode=='auto'?(DW.data.help||[]).length:dcLeads().filter(b=>dcIsLive(P(b.property_id))&&(dcStep(b)=='new'&&b.status=='New'||dcStep(b)=='share')).length;
 async function dcLoad(quiet){
+  dcIx={};
   try{
     const r=await sb.rpc('dc_screen');
     if(r.error&&!/PGRST202|42883|find the function|does not exist/i.test((r.error.code||'')+' '+r.error.message))throw r.error;
     DW.data=r.data&&r.data.settings?r.data:null;DW.mode=DW.data&&DW.data.settings.enabled?'auto':'hand';
-    if(DW.mode=='hand'){const ids=dcLeads().map(b=>b.id),m={};
+    if(DW.mode){const ids=[...new Set(dcLeads().flatMap(b=>dcSame(b).map(x=>x.id)))],m={};
       for(let i=0;i<ids.length;i+=150){const h=await sb.from('buyer_history').select('buyer_id,at,note').in('buyer_id',ids.slice(i,i+150)).like('note','%Direct Connect%').limit(1000);if(h.error)throw h.error;
         (h.data||[]).forEach(x=>{const k=Object.keys(DN).find(k=>x.note==DN[k])||(/^🤝 Direct Connect: buyer said yes/.test(x.note)?'yes':null);if(k){(m[x.buyer_id]=m[x.buyer_id]||{})[k]=x.at}})}
       DW.notes=m}
@@ -1109,9 +1117,9 @@ function dcText(k,b){const p=P(b.property_id),n=x=>x!=null&&String(x).trim()!=='
     ...(facts.length?['','Other Details',...facts.map(x=>'• '+x)]:[]),...(n(p.tour_url)?['',`🎥 Property Tour: ${p.tour_url}`]:[]),'',
     'To connect with the owner, reply YES. Your name and mobile number will be shared with the owner so they can contact you about this enquiry.','','Team Easy Deals','Reply STOP to opt out.'].filter(x=>x!==false).join('\n');
   if(k=='remind')return `Hello ${bn},\n\nYour enquiry of ${dshort(b.lead_date)} for the ${home} is still open.\n\nTo connect with the owner, reply YES. Your name and number will be shared with the owner. To close your enquiry, reply NO.${sg}`;
-  if(k=='buyer')return `Thank you, ${bn}. Here is the owner’s contact for the ${home}:\n\n👤 ${dcNm(p.owner_name,'Owner')}\n📞 +91 ${ph10(p.owner_phone)}\n\nYour name and number are being shared with the owner. Please call between 9 AM and 8 PM.${sg}`;
-  return `Hello ${on},\n\nA buyer has asked for your contact for your ${home} under your Direct Connect plan.\n\nBuyer: ${dcNm(b.buyer_name,'Buyer')}\nPhone: +91 ${ph10(b.buyer_phone)}\n\nYour number has been shared with this buyer. Reply PAUSE to stop new enquiries for some time, or SOLD if the property is sold.${sg}`}
-const dcWa=(k,b)=>'https://wa.me/91'+ph10(k=='owner'?P(b.property_id).owner_phone:b.buyer_phone)+'?text='+encodeURIComponent(dcText(k,b));
+  if(k=='buyer')return `Thank you, ${bn}. Here is the owner’s contact for the ${home}:\n\n👤 ${dcNm(p.owner_name,'Owner')}\n📞 +91 ${dcPh(p.owner_phone)}\n\nYour name and number are being shared with the owner. Please call between 9 AM and 8 PM.${sg}`;
+  return `Hello ${on},\n\nA buyer has asked for your contact for your ${home} under your Direct Connect plan.\n\nBuyer: ${dcNm(b.buyer_name,'Buyer')}\nPhone: +91 ${dcPh(b.buyer_phone)}\n\nYour number has been shared with this buyer. Reply PAUSE to stop new enquiries for some time, or SOLD if the property is sold.${sg}`}
+const dcWa=(k,b)=>'https://wa.me/91'+dcPh(k=='owner'?P(b.property_id).owner_phone:b.buyer_phone)+'?text='+encodeURIComponent(dcText(k,b));
 async function dcMark(id,k,st){const b=BL.find(x=>x.id==id);
   const h=await sb.from('buyer_history').insert({buyer_id:id,status:st||b.status,note:DN[k]});if(h.error)return toast('Not saved: '+h.error.message,1);
   (DW.notes[id]=DW.notes[id]||{})[k]=new Date().toISOString();delete hist[id];if(k=='sent'){WS.add(id);SENT_T++}
@@ -1119,18 +1127,21 @@ async function dcMark(id,k,st){const b=BL.find(x=>x.id==id);
   render()}
 function dcSend(k,id){if(k=='sent'&&SENT_T>=WQ_LIM&&!confirm('Daily limit of '+WQ_LIM+' reached. Sending more can get your number blocked. Send anyway?'))return false;if(k!='remind')setTimeout(()=>dcMark(id,k),300);return true}
 function dcSaidYes(id){const b=BL.find(x=>x.id==id);if(!confirm('Has '+dcNm(b.buyer_name,'this buyer')+' replied YES on WhatsApp? Numbers are shared only after a YES.'))return;dcMark(id,'yes',b.status=='New'?'Contacted':b.status)}
+function dcReopen(id){if(confirm('Has the buyer now replied YES on WhatsApp? Numbers are shared only after a YES.'))dcMark(id,'yes','Contacted')}
 function dcSaidNo(id){if(confirm('Close this enquiry? No more messages will be suggested for it.'))dcMark(id,'no','Not Interested')}
-function dcHandCard(b){const p=P(b.property_id),s=dcStep(b),n=DW.notes[b.id]||{},live=dcIsLive(p),btn=(k,l,c)=>`<a class="btn ${c||'g'}" ${c?'':'style="color:#fff"'} target="_blank" rel="noopener" href="${esc(dcWa(k,b))}" onclick="return dcSend('${k}',${b.id})">${l}</a>`;
-  const tag={new:['Details not sent','#fff0d2','#92400e'],wait:['Waiting for YES','#dfe9ff','#1e3a8a'],share:['Share numbers now','#fde4e4','#9b1c1c'],done:['Connected ✅','#dcf5e4','#14532d'],no:['Closed','#eceff4','#475569'],other:[b.status,'#eceff4','#475569']}[s];
+function dcHandCard(b){const p=P(b.property_id),s=dcStep(b),n=dcNotes(b),live=dcIsLive(p)&&!!dcPh(p.owner_phone),again=(k,l)=>`<a class="btn w" target="_blank" rel="noopener" href="${esc(dcWa(k,b))}">↻ ${l}</a>`,btn=(k,l,c)=>`<a class="btn ${c||'g'}" ${c?'':'style="color:#fff"'} target="_blank" rel="noopener" href="${esc(dcWa(k,b))}" onclick="return dcSend('${k}',${b.id})">${l}</a>`;
+  const tag={new:['Details not sent','#fff0d2','#92400e'],wait:['Waiting for YES','#dfe9ff','#1e3a8a'],share:['Share numbers now','#fde4e4','#9b1c1c'],done:['Connected ✅','#dcf5e4','#14532d'],no:['Closed','#eceff4','#475569'],bad:['Check number','#fde4e4','#9b1c1c'],other:[b.status,'#eceff4','#475569']}[s];
   const miss=!(+p.price>0&&+(p.carpet||p.sqft)>0);
-  const acts=!live&&s!='done'?'<div class="warn">Property is paused, sold or its service has ended. Do not connect.</div>'
+  const acts=s=='bad'?`<div class="warn">${esc(b.buyer_phone||'No number')} is not an Indian mobile number. Correct it in Buyers, or contact by hand.</div>`
+    :!live&&s!='done'?'<div class="warn">Property is paused, sold, its service has ended or the owner number is wrong. Do not connect.</div>'
     :s=='new'?`${miss?'<div class="warn">Price or area is empty in this property. Fill it first.</div>':''}<div class="acts">${btn('sent','📤 Send property details')}</div>`
-    :s=='wait'?`<div class="acts"><button class="g" onclick="dcSaidYes(${b.id})">✅ Buyer replied YES</button><button onclick="dcSaidNo(${b.id})">Replied NO / STOP</button>${btn('remind','⏰ Reminder','w')}</div>`
-    :s=='share'?`<div class="acts">${n.buyer?'<span class="mu">Buyer has owner number ✅</span>':btn('buyer','1. Owner number → buyer')}${n.owner?'<span class="mu">Owner has buyer number ✅</span>':btn('owner','2. Buyer number → owner')}</div>`:'';
+    :s=='wait'?`<div class="acts"><button class="g" onclick="dcSaidYes(${b.id})">✅ Buyer replied YES</button><button onclick="dcSaidNo(${b.id})">Replied NO / STOP</button>${n.sent&&Date.now()-new Date(n.sent)<72e5?again('sent','Send details again'):btn('remind','⏰ Reminder','w')}</div>`
+    :s=='share'?`<div class="acts">${n.buyer?'<span class="mu">Buyer has owner number ✅</span>':btn('buyer','1. Owner number → buyer')}${n.owner?'<span class="mu">Owner has buyer number ✅</span>':btn('owner','2. Buyer number → owner')}</div>`
+    :s=='done'?`<div class="acts">${again('buyer','Buyer again')}${again('owner','Owner again')}</div>`:s=='no'?`<div class="acts"><button onclick="dcReopen(${b.id})">Buyer changed mind: said YES</button></div>`:'';
   return `<div class="card lc"><div class="row"><div class="nm">${esc(dcNm(b.buyer_name,'Buyer'))}</div><span class="pill" style="background:${tag[1]};color:${tag[2]}">${esc(tag[0])}</span></div>
   <div class="mu">${esc(p.id+' · '+(p.project||''))} · ${esc(b.source||'')} · ${dshort(b.lead_date)}</div>
   <div class="mu">${[n.sent&&'Details '+dtime(n.sent),n.yes&&'YES '+dtime(n.yes),n.buyer&&n.owner&&'Shared '+dtime(n.buyer>n.owner?n.buyer:n.owner)].filter(Boolean).join(' · ')}</div>${acts}</div>`}
-const DHR={message:'Wrote a message',no_connect:'Buyer could not reach the owner',not_delivered:'Message did not reach',owner_not_told:'Owner did NOT get the buyer number',buyer_not_told:'Buyer did NOT get the owner number',owner_sold:'Owner says SOLD. Confirm it',owner_stop:'Owner replied STOP',property_not_live:'Buyer wants to connect, property not live',details_missing:'Property details missing',not_sent:'Message not sent',account_problem:'WhatsApp account problem',template_changed:'Meta changed a template',unknown_sender:'Message from an unknown person'};
+const DHR={message:'Wrote a message',bad_phone:'Wrong or foreign number',no_connect:'Buyer could not reach the owner',not_delivered:'Message did not reach',owner_not_told:'Owner did NOT get the buyer number',buyer_not_told:'Buyer did NOT get the owner number',owner_sold:'Owner says SOLD. Confirm it',owner_stop:'Owner replied STOP',property_not_live:'Buyer wants to connect, property not live',details_missing:'Property details missing',not_sent:'Message not sent',account_problem:'WhatsApp account problem',template_changed:'Meta changed a template',unknown_sender:'Message from an unknown person'};
 const dcChatBtn=(ph,who,l)=>/^\d{10}$/.test(ph||'')?`<button onclick="dcChatOpen('${ph}','${who}')">💬 ${l||'Chat'}</button>`:'';
 function dcAutoCard(l){const p=P(l.property_id),t={queued:['In queue','#fff0d2','#92400e'],sent:[l.first_status=='read'?'Seen, no reply':l.first_status=='delivered'?'Delivered':'Sent','#dfe9ff','#1e3a8a'],connected:['Connected ✅','#dcf5e4','#14532d'],closed:['Closed','#eceff4','#475569']}[l.state];
   const ans={spoke:'Buyer: spoke with owner',noconnect:'Buyer: could not connect',noneed:'Buyer: no longer needed',visit:'Owner: visit done/planned',talks:'Owner: in discussion',nomatch:'Owner: not a match'};
@@ -1152,7 +1163,12 @@ function dcChatView(){const c=DW.chat,d=c.data,back='<button onclick="DW.chat=nu
   ${can?`<textarea id="dcsay" rows="3" maxlength="4000" placeholder="Write a reply" style="margin-top:12px"></textarea><div class="acts"><button class="p" id="dcsayb" onclick="dcSay()">Send reply</button></div>`:`<div class="warn" style="margin-top:12px">${d.person&&d.person.blocked_at?'This person replied STOP. Do not message them.':'WhatsApp allows a free reply only within 24 hours of their last message. Please call instead.'}</div>`}</div>`}
 async function dcSwitch(on){if(!confirm(on?'Switch ON automatic WhatsApp? New enquiries of live Direct Connect properties will get messages by themselves.':'Switch OFF automatic WhatsApp? Messages stop at once. Replies are still saved.'))return;dcDo('dc_set',{p:{enabled:on}},on?'Automatic is ON':'Automatic is OFF')}
 function dcSaveSet(){const t=$('#dcs_only').value.split(/[\s,]+/).filter(Boolean).map(x=>x.toUpperCase()),bad=t.filter(x=>!P(x));if(bad.length)return toast('Property not found: '+bad.join(', '),1);const cap=+$('#dcs_cap').value;if(!(cap>=0&&cap<=5000))return toast('Daily limit must be 0 to 5000',1);
-  dcDo('dc_set',{p:{phone_number_id:$('#dcs_ph').value.trim(),waba_id:$('#dcs_wa').value.trim(),daily_cap:Math.round(cap),only_props:t}},'Saved ✅')}
+  dcDo('dc_set',{p:{phone_number_id:$('#dcs_ph').value.trim(),waba_id:$('#dcs_wa').value.trim(),daily_cap:Math.round(cap),only_props:t,allow_marketing:$('#dcs_mk').checked}},'Saved ✅')}
+/* proof that Easy Deals introduced the buyer: used for the success fee */
+function dcProof(){const t=x=>x?new Date(x).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'',R=[];
+  dcLeads().filter(b=>dcStep(b)=='done').forEach(b=>{const n=dcNotes(b),p=P(b.property_id);R.push({property:p.id,project:p.project||'',owner:p.owner_name||'',buyer:b.buyer_name||'',buyer_phone:dcPh(b.buyer_phone),details_sent:t(n.sent),buyer_said_yes:t(n.yes),numbers_shared:t(n.owner>n.buyer?n.owner:n.buyer),how:'By hand'})});
+  ((DW.data||{}).links||[]).filter(l=>l.yes_at).forEach(l=>{const p=P(l.property_id)||{};R.push({property:l.property_id,project:p.project||'',owner:l.owner_name||'',buyer:l.buyer_name||'',buyer_phone:l.buyer_phone,details_sent:t(l.sent_at),buyer_said_yes:t(l.yes_at),numbers_shared:t(l.owner_told_at),how:'Automatic'})});
+  if(!R.length)return toast('No connected buyer yet',1);dl('easydeals-connected-buyers-'+today()+'.csv',csv(R));toast('List is downloading ✅')}
 async function dcConnect(){toast('Connecting…');const r=await dcFn('connect');toast(r.error||'Connected ✅ '+(r.display_phone_number||''),!!r.error)}
 async function dcTpl(a){toast('Asking Meta…');const r=await dcFn(a);if(r.error)return toast(r.error,1);const e=(r.templates||[]).filter(x=>x.error);toast(e.length?e[0].name+': '+e[0].error:'Updated ✅',e.length);dcLoad()}
 function dcSetView(){const d=DW.data,s=d.settings,T=d.templates||[],okn=T.filter(t=>t.status=='APPROVED'&&(t.meta_category||t.category)==t.category).length;
@@ -1160,7 +1176,7 @@ function dcSetView(){const d=DW.data,s=d.settings,T=d.templates||[],okn=T.filter
   <div class="mu">${s.phone_number_id?'New number connected ✅':'New number not connected ❌'} · Templates approved ${okn}/${T.length}</div>
   <div class="acts"><button class="${s.enabled?'':'g'}" ${!s.enabled&&(!s.phone_number_id||!s.waba_id||!okn)?'disabled style="opacity:.45"':''} onclick="dcSwitch(${!s.enabled})">${s.enabled?'Switch OFF':'Switch ON'}</button></div></div>
   <div class="card form"><label>Phone number ID (from Meta)</label><input id="dcs_ph" inputmode="numeric" value="${esc(s.phone_number_id||'')}"><label>WhatsApp Business account ID (from Meta)</label><input id="dcs_wa" inputmode="numeric" value="${esc(s.waba_id||'')}">
-  <label>Messages a day (limit)</label><input id="dcs_cap" type="number" value="${+s.daily_cap}"><label>Trial: only these properties (empty = all live)</label><input id="dcs_only" placeholder="ED-101, ED-102" value="${esc((s.only_props||[]).join(', '))}"><button class="p" onclick="dcSaveSet()">💾 Save</button><button onclick="dcConnect()">🔗 Connect number</button></div>
+  <label>Messages a day (limit)</label><input id="dcs_cap" type="number" value="${+s.daily_cap}"><label>Trial: only these properties (empty = all live)</label><input id="dcs_only" placeholder="ED-101, ED-102" value="${esc((s.only_props||[]).join(', '))}"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="dcs_mk" style="width:auto;min-height:0" ${s.allow_marketing?'checked':''}> If Meta calls a message marketing, still send it (costs more)</label><button class="p" onclick="dcSaveSet()">💾 Save</button><button onclick="dcConnect()">🔗 Connect number</button></div>
   <div class="card"><b>Message templates</b>${T.map(t=>`<div class="lr"><span>${esc(t.name.replace(/^dc_|_v\d+$/g,'').replace(/_/g,' '))}<br><span class="mu">${esc(t.meta_category||t.category)}${t.note?' · '+esc(t.note):''}</span></span><b>${esc(t.status)}</b></div>`).join('')}
   <div class="acts"><button onclick="if(confirm('Send the templates to Meta for approval?'))dcTpl('submit_templates')">Send to Meta</button><button onclick="dcTpl('templates')">⟳ Check status</button></div></div>`}
 VIEW.dc=()=>{
@@ -1168,6 +1184,7 @@ VIEW.dc=()=>{
   if(!DW.mode){if(!DW.at){DW.at=1;dcLoad()}return top+'<div class="mu">Loading…</div></div>'}
   if(DW.mode=='err')return top+`<div class="warn">Did not load: ${esc(DW.err)}</div><div class="acts"><button class="p" onclick="dcLoad()">⟳ Try again</button></div></div>`;
   if(DW.chat&&DW.data)return dcChatView();
+  const prf='<div class="acts"><button onclick="dcProof()">⬇️ Connected buyers list (proof)</button></div>';
   const auto=DW.mode=='auto',H=auto?DW.data.help||[]:[],seg=(k,l)=>`<button class="${DW.seg==k?'on':''}" onclick="DW.seg='${k}';render()">${l}</button>`,er=DW.err?`<div class="warn">Not refreshed: ${esc(DW.err)}</div>`:'';
   const bar=DW.data?`<div class="chips" style="margin-top:8px">${seg('leads','Buyers')}${auto?seg('help','Help needed'+(H.length?' ('+H.length+')':'')):''}${seg('set','Settings')}</div>`:'';
   if(DW.seg=='set'&&DW.data)return top+bar+er+'</div>'+dcSetView();
@@ -1175,12 +1192,14 @@ VIEW.dc=()=>{
     if(DW.seg=='help')return top+bar+er+'</div>'+(H.map(dcHelpCard).join('')||'<div class="card" style="text-align:center;padding:26px"><b>Nothing pending 🎉</b></div>');
     return top+`<div class="mu">Automatic is ON · sent today ${DW.data.sent_today}/${s.daily_cap}</div><div style="margin-top:6px"><b>${L.length}</b> buyers · <b>${c.connected||0}</b> connected · <b>${c.sent||0}</b> waiting</div>${bar}${er}</div>`
       +pr.map(([id,x])=>`<div class="card"><b>${esc(id)}</b> ${x.sold_claim_at?'Owner says SOLD':'Owner paused enquiries'} <span class="mu">${dtime(x.sold_claim_at||x.paused_at)}</span><div class="acts"><button onclick="if(confirm('Start enquiries again for this property?'))dcDo('dc_owner_set',{p_prop:'${esc(id)}',p_act:'${x.sold_claim_at?'not_sold':'resume'}'},'Started again ✅')">${x.sold_claim_at?'Not sold, start again':'▶️ Resume'}</button></div></div>`).join('')
-      +(L.slice(0,200).map(dcAutoCard).join('')||'<div class="card mu">No buyers yet. A new enquiry on a live property will show here within a minute.</div>')}
-  const L=dcLeads(),live=PR.filter(dcIsLive).length,by=k=>L.filter(b=>dcStep(b)==k),S=[['share','Buyer said YES. Share numbers now'],['new','New enquiries'],['wait','Waiting for the buyer’s YES'],['done','Connected'],['no','Closed'],['other','Other']];
+      +(L.slice(0,200).map(dcAutoCard).join('')||'<div class="card mu">No buyers yet. A new enquiry on a live property will show here within a minute.</div>')
+      +(x=>x.length?`<div class="sec">Started by hand, finish by hand (${x.length})</div>`+x.map(dcHandCard).join(''):'')(dcLeads().filter(b=>['wait','share'].includes(dcStep(b))&&!L.some(l=>l.property_id==b.property_id&&l.buyer_phone==dcPh(b.buyer_phone))))
+      +prf}
+  const L=dcLeads(),live=PR.filter(dcIsLive).length,by=k=>L.filter(b=>dcStep(b)==k),S=[['share','Buyer said YES. Share numbers now'],['new','New enquiries'],['wait','Waiting for the buyer’s YES'],['done','Connected'],['no','Closed'],['bad','Wrong or foreign number'],['other','Other']];
   return top+`<div class="mu">By hand: tap a button, WhatsApp opens with the message ready, you press send. Reply YES comes on the same phone; then tap “Buyer replied YES” here.</div>
   <div style="margin-top:6px"><b>${live}</b> live propert${live==1?'y':'ies'} · <b>${by('done').length}</b> connected · sent today <b>${SENT_T}/${WQ_LIM}</b></div>${bar}${er}</div>`
   +(live||L.length?'':'<div class="card">No Direct Connect property is live yet. Open the property and complete its go live checklist.<div class="acts"><button onclick="go(\'props\')">🏢 Properties</button></div></div>')
-  +S.map(([k,l])=>{const x=by(k);return x.length?`<div class="sec">${l} (${x.length})</div>${x.slice(0,k=='done'||k=='no'||k=='other'?30:100).map(dcHandCard).join('')}`:''}).join('')+(live&&!L.length?'<div class="card mu">No enquiry yet on the live properties.</div>':'')};
+  +S.map(([k,l])=>{const x=by(k);return x.length?`<div class="sec">${l} (${x.length})</div>${x.slice(0,k=='done'||k=='no'||k=='other'?30:100).map(dcHandCard).join('')}`:''}).join('')+(live&&!L.length?'<div class="card mu">No enquiry yet on the live properties.</div>':'')+prf};
 
 /* ---------- buyers ---------- */
 function bCard(b,rp){

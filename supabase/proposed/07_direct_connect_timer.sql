@@ -11,4 +11,6 @@ select cron.schedule('direct-connect', '* * * * *', $$
     body := '{}'::jsonb, timeout_milliseconds := 50000)
   where (select enabled from public.dc_settings where id = 1);
 $$);
--- ROLLBACK: select cron.unschedule('direct-connect');
+-- keep only 3 days of the timer's own log (43,000 runs a month)
+select cron.schedule('direct-connect-clean', '40 21 * * *', $$ delete from cron.job_run_details where end_time < now() - interval '3 days' $$);
+-- ROLLBACK: select cron.unschedule('direct-connect'); select cron.unschedule('direct-connect-clean');

@@ -132,4 +132,39 @@ select pg_temp.ok((dc_chat('9800000001')#>>'{person,can_reply}')::boolean and js
 do $$ begin perform dc_say('9800000045','x'); raise exception 'x'; exception when others then if sqlerrm not like '%24 hours%' then raise; end if; raise notice 'PASS no free reply without a message from them'; end $$;
 reset role;
 select pg_temp.ok((select done_at is not null from dc_help where phone='9800000001' and reason='message' limit 1),'help closed by reply');
+
+-- cross-check of 24 Dec: numbers, languages, repeat enquiries, account problems
+reset role; update dc_settings set enabled=true,open_hour=0,close_hour=24,daily_cap=500,only_props=null,allow_marketing=false; update dc_templates set status='APPROVED',meta_category=category;
+delete from dc_props; delete from dc_help; update dc_messages set status='cancelled' where status='queued';
+select pg_temp.ok(array(select dc_p10(x) from unnest(array['+91 98000 00001','09800000001','919800000001','9800000001/9811111111','98000-00001, 98','+1 650 555 1234','+971 50 123 4567','6505551234 5','12345',null]) x)=array['9800000001','9800000001','9800000001','9800000001','9800000001','','','','',''],'foreign and wrong numbers are never cut to a stranger''s number');
+select pg_temp.lead('G1','T-1','Abroad','+1 650 555 1234'); select dc_tick(); select dc_tick();
+select pg_temp.ok((select count(*)=2 from dc_help where reason='bad_phone') and not exists(select 1 from dc_messages where phone='6505551234'),'foreign number: admin told once, nothing sent');
+update dc_help set done_at=now(); select dc_tick(); select pg_temp.ok((select count(*)=0 from dc_help where done_at is null),'Done stays done');
+create function pg_temp.word(i int, w text) returns text language plpgsql as $$ declare ph text:='98100000'||lpad(i::text,2,'0'); r text; begin perform pg_temp.lead('W'||i,'T-1','Test W',ph); perform dc_tick(); perform pg_temp.flush(); r:=pg_temp.say('91'||ph,w); perform pg_temp.flush(); return r; end $$;
+select pg_temp.ok(r=e,w||' -> '||r) from (select w,e,pg_temp.word(i::int,w) r from unnest(array['Yes please','haan ji','ho','होय','हाँ','जी','Connect me','YES 👍','no','nako','नाही','Not interested','बंद करा','yes but price is high','I am interested','ok','haha','kitna price hai']) with ordinality a(w,i)
+  join unnest(array['connected','connected','connected','connected','connected','connected','connected','connected','closed','closed','closed','closed','stopped','help','help','help','help','help']) with ordinality b(e,j) on i=j) z;
+select pg_temp.ok((select buttons->0->>'id' like 'dc:connect:%' from dc_messages where phone='9810000015' and purpose='ack'),'unclear reply: button is offered again, nothing shared');
+select pg_temp.lead('X1','T-1','Test Two','9820000001'),pg_temp.lead('X2','T-4','Test Two','9820000001'); update properties set carpet=780 where id='T-4'; select dc_tick(); select pg_temp.flush();
+select pg_temp.say('919820000001','yes'); select pg_temp.ok((select jsonb_array_length(buttons)=2 and buttons->0->>'title'<>buttons->1->>'title' and not exists(select 1 from jsonb_array_elements(buttons) b where length(b->>'title')>20) from dc_messages where phone='9820000001' and direction='out' order by id desc limit 1),'two properties: choose by button'); select pg_temp.flush();
+-- typed answer to the 2-day check must not share another owner's number
+select pg_temp.say('919820000001','x','dc:connect:'||(select id from dc_links where buyer_phone='9820000001' and property_id='T-1')); select pg_temp.flush();
+update dc_links set yes_at=now()-interval '50 hours' where buyer_phone='9820000001' and property_id='T-1'; select dc_tick(); select pg_temp.flush();
+select pg_temp.ok(pg_temp.say('919820000001','Yes')='answer_spoke','yes to the 2-day check'); select pg_temp.ok((select state='sent' from dc_links where buyer_phone='9820000001' and property_id='T-4'),'other property stays unshared');
+-- same buyer asks again
+update dc_links set state='closed',closed_reason='buyer closed it' where buyer_phone='9810000009'; update buyer_history set at=now()-interval '1 day';
+select pg_temp.lead('Y1','T-1','Test Again','9810000009'); select dc_tick(); select pg_temp.flush(); select dc_tick(); select pg_temp.flush();
+select pg_temp.ok((select state='sent' from dc_links where buyer_phone='9810000009') and (select count(*)=2 from dc_messages where phone='9810000009' and purpose='first'),'closed buyer who asks again gets details once more');
+select pg_temp.lead('Y2','T-1','Test Dup','9810000009'); select dc_tick(); select pg_temp.ok((select count(*)=2 from dc_messages where phone='9810000009' and purpose='first'),'same enquiry from a second portal: no second message');
+-- handled by hand on an earlier row of the same buyer
+select pg_temp.lead('Z1','T-1','Test Hand','9830000001'); insert into buyer_history(buyer_id,by_id,status,note) select id,'00000000-0000-0000-0000-000000000001','New','💬 WhatsApp sent: Property details (Direct Connect)' from buyer_leads where code='Z1';
+select pg_temp.lead('Z2','T-1','Test Hand','9830000001'); select dc_tick(); select pg_temp.ok(not exists(select 1 from dc_links where buyer_phone='9830000001'),'buyer already handled by hand is not messaged again');
+-- account problem keeps the message
+select pg_temp.lead('V1','T-1','Test Pay','9840000001'); select dc_tick(); select dc_sent((x->>'id')::bigint,false,null,'131042 payment',false,30) from jsonb_array_elements(dc_claim(50)) x;
+select pg_temp.ok((select status='queued' and tries=0 and not_before>now() from dc_messages where phone='9840000001'),'payment problem: message waits, not lost');
+-- Meta changes
+select dc_template_status('dc_owner_buyer_v1','APPROVED','MARKETING'); select pg_temp.ok(dc_ok('dc_owner_buyer_v1'),'owner is still told even if Meta calls it marketing');
+select dc_template_status('dc_buyer_details_v1','APPROVED','MARKETING'); select pg_temp.ok(not dc_ok('dc_buyer_details_v1'),'buyer text stops by default'); update dc_settings set allow_marketing=true; select pg_temp.ok(dc_ok('dc_buyer_details_v1'),'admin may allow it');
+select dc_template_status('dc_buyer_short_v1','PAUSED'); select pg_temp.ok(exists(select 1 from dc_help where note like '%is PAUSED%'),'paused template: admin told'); select dc_template_status('dc_buyer_short_v1','REINSTATED'); select pg_temp.ok(dc_ok('dc_buyer_short_v1'),'reinstated works again');
+-- owner STOP then START
+select pg_temp.say('919000000001','STOP'); select pg_temp.ok((select count(*)=2 from dc_props where paused_at is not null),'owner STOP pauses'); select pg_temp.say('919000000001','START'); select pg_temp.ok((select count(*)=0 from dc_props where paused_at is not null),'owner START resumes');
 rollback;

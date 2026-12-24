@@ -4,6 +4,8 @@ import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert';
 const E = { SUPABASE_URL: 'http://db', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', DC_WA_TOKEN: 'tok', DC_APP_SECRET: 'sec', DC_VERIFY_TOKEN: 'verify', DC_CRON_KEY: 'cron', DC_PIN: '123456' };
+const NEWK = process.argv.includes('--new-keys');
+if (NEWK) Object.assign(E, { SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}', SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_x"}' });
 let handle; globalThis.Deno = { env: { get: k => E[k] }, serve: h => { handle = h } };
 const sql = q => execFileSync('su', ['postgres', '-c', 'psql -qAt -v ON_ERROR_STOP=1 -d edz'], { input: q, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
 const lit = v => v == null ? 'null' : typeof v == 'object' ? `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb` : typeof v == 'string' ? `'${v.replace(/'/g, "''")}'` : String(v);
@@ -13,7 +15,8 @@ globalThis.fetch = async (u, o = {}) => {
   if (u.startsWith('http://db/')) {
     const p = u.split('/rest/v1/')[1], who = o.headers.Authorization;
     if (p == 'rpc/ed_is_admin') return Response.json(who == 'Bearer admin-jwt');
-    if (who != 'Bearer service') return new Response('no', { status: 401 });
+    if (NEWK ? !(o.headers.apikey == 'sb_secret_x' && !who) : who != 'Bearer service') return new Response('no', { status: 401 });
+    if (JSON.stringify(b).includes('POISON')) return new Response('no', { status: 500 });
     try {
       if (p.startsWith('rpc/')) { const r = sql(`select to_json(${p.slice(4)}(${Object.entries(b).map(([k, v]) => `${k} => ${lit(v)}`).join(',')}))`); return new Response(r || 'null') }
       const t = p.split('?')[0]; return new Response(sql(`select coalesce(json_agg(x),'[]') from ${t} x`));
@@ -73,10 +76,14 @@ const c0 = sent.length; await hook({ from: '919800000001', type: 'text', text: {
 ok(sent.length == c0 + 1 && /not receive/.test(sent.at(-1).text.body), 'STOP');
 sql(`insert into buyer_leads(code,lead_date,property_id,buyer_name,buyer_phone,status) values('B2',dc_today(),'T-1','Test Two','9800000002','New')`);
 metaFail = { code: 190, message: 'token expired' }; await tick(); metaFail = null;
-ok(sql(`select status||tries from dc_messages where phone='9800000002'`) == 'queued1' && sql(`select count(*) from dc_help where reason='account_problem'`) == '1', 'account problem: message is kept, admin told');
+ok(sql(`select status||tries from dc_messages where phone='9800000002'`) == 'queued0' && sql(`select count(*) from dc_help where reason='account_problem'`) == '1', 'account problem: message is kept, admin told');
 sql(`update dc_messages set not_before=now() where status='queued'`); await tick();
 await hook(null, null, { field: 'messages', value: { metadata: { phone_number_id: '111' }, statuses: [{ id: 'wamid.' + n, status: 'failed', errors: [{ code: 131026, title: 'Undeliverable' }] }] } });
 ok(sql(`select status||':'||error from dc_messages where phone='9800000002'`) == 'failed:131026 Undeliverable' && sql(`select count(*) from dc_help where phone='9800000002'`) == '1', 'number not on WhatsApp -> admin list');
+// one unreadable message must not hold back the next one
+const nb = +sql('select count(*) from dc_messages');
+const rr = await hook(null, null, { field: 'messages', value: { metadata: { phone_number_id: '111' }, contacts: [], messages: [{ id: 'bad.1', from: '919800000001', type: 'text', text: { body: 'POISON' } }, { id: 'good.1', from: '919800000001', type: 'text', text: { body: 'next one' } }] } });
+ok(rr.status == 500 && sql(`select count(*) from dc_messages where body='next one'`) == '1', 'bad message does not block the next, Meta is asked to repeat');
 await hook(null, null, { field: 'template_category_update', value: { message_template_name: 'dc_buyer_details_v1', new_category: 'MARKETING' } });
 ok(sql(`select dc_ok('dc_buyer_details_v1')`) == 'f', 'Meta moves a template to marketing -> it stops');
 console.log('ALL OK');
