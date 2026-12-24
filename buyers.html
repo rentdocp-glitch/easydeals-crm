@@ -844,7 +844,7 @@ function welcomeText(p){const d=dd(p);
 
 🎉 *Welcome to the Easydeals Family!*
 
-We are excited to assist you in finding the right buyer for your property.
+${isDC(p)?'We are excited to advertise your property to buyers.':'We are excited to assist you in finding the right buyer for your property.'}
 
 🏠 *Address:* ${addr}
 
@@ -1179,13 +1179,13 @@ function dcOpen(){DW.chat=null;DW.seg='leads';go('dc');dcLoad()}
 const dcNm=(n,f)=>{n=String(n||'').trim();return !n||/^(buyer|unknown|na|n\/a|-)$/i.test(n)?f:n};
 function dcText(k,b){const p=P(b.property_id),n=x=>x!=null&&String(x).trim()!=='',bn=dcNm(b.buyer_name,'Sir/Madam'),on=dcNm(p.owner_name,'Sir/Madam'),home=`${p.bhk||p.ptype||'property'} at ${p.project||p.locality||''}`,sg='\n\nTeam Easy Deals';
   const mt=/^Matched buyer/i.test(b.remarks||''),facts=(dd(p).facts||[]).filter(n).slice(0,3);
-  if(k=='sent')return [`Hello ${bn},`,'',mt?'This home matches your recent property search:':`Thank you for your enquiry dated ${dshort(b.lead_date)}. Here are the details of the property you asked about:`,'',
+  if(k=='sent')return [`Hello ${bn},`,'',mt?'This property, advertised by its owner on Easy Deals, matches your recent search:':`Thank you for your enquiry dated ${dshort(b.lead_date)}. Here are the details of the property advertised by its owner:`,'',
     `🏡 ${[p.bhk||p.ptype,p.project].filter(n).join(' – ')}`,n(p.locality)&&`📍 Location: ${p.locality}`,+p.price>0&&`💰 Expected Price: ${rs(p.price).replace(/ L$/,' Lakh')}`,+(p.carpet||p.sqft)>0&&`📐 Carpet Area: ${+(p.carpet||p.sqft)} sq. ft.`,n(p.floor_no)&&n(p.total_floors)&&`🏢 Floor: ${p.floor_no} of ${p.total_floors}`,n(p.furnishing)&&`🛋 Furnishing: ${p.furnishing}`,
     ...(facts.length?['','Other Details',...facts.map(x=>'• '+x)]:[]),...(n(p.tour_url)?['',`🎥 Property Tour: ${p.tour_url}`]:[]),'',
     'To connect with the owner, reply YES. Your name and mobile number will be shared with the owner so they can contact you about this enquiry.','','Team Easy Deals','Reply STOP to opt out.'].filter(x=>x!==false).join('\n');
   if(k=='remind')return `Hello ${bn},\n\nYour enquiry of ${dshort(b.lead_date)} for the ${home} is still open.\n\nTo connect with the owner, reply YES. Your name and number will be shared with the owner. To close your enquiry, reply NO.${sg}`;
   if(k=='buyer')return `Thank you, ${bn}. Here is the owner’s contact for the ${home}:\n\n👤 ${dcNm(p.owner_name,'Owner')}\n📞 +91 ${dcPh(p.owner_phone)}\n\nYour name and number are being shared with the owner. Please call between 9 AM and 8 PM.${sg}`;
-  return `Hello ${on},\n\nA buyer has asked for your contact for your ${home} under your Direct Connect plan.\n\nBuyer: ${dcNm(b.buyer_name,'Buyer')}\nPhone: +91 ${dcPh(b.buyer_phone)}\n\nYour number has been shared with this buyer. Reply PAUSE to stop new enquiries for some time, or SOLD if the property is sold.${sg}`}
+  return `Hello ${on},\n\nA buyer has asked for your contact for your ${home}, advertised under your Direct Connect plan.\n\nBuyer: ${dcNm(b.buyer_name,'Buyer')}\nPhone: +91 ${dcPh(b.buyer_phone)}\n\nYour number has been shared with this buyer. Reply PAUSE to stop new enquiries for some time, or SOLD if the property is sold.${sg}`}
 const dcWa=(k,b)=>'https://wa.me/91'+dcPh(k=='owner'?P(b.property_id).owner_phone:b.buyer_phone)+'?text='+encodeURIComponent(dcText(k,b));
 async function dcMark(id,k,st){const b=BL.find(x=>x.id==id);
   const h=await sb.from('buyer_history').insert({buyer_id:id,status:st||b.status,note:DN[k]});if(h.error)return toast('Not saved: '+h.error.message,1);
