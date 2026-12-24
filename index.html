@@ -408,7 +408,7 @@ try{history.replaceState({tab:'__root'},'')}catch(e){}
 window.addEventListener('popstate',e=>{
   if(!ME)return;
   const st=e.state||{};
-  {const pop=document.querySelector('#nhv,#aiov');if(pop){pop.remove();try{history.pushState({tab},'')}catch(x){}return}}
+  {const pop=document.querySelector('#nhv');if(pop){pop.remove();try{history.pushState({tab},'')}catch(x){}return}}
   if(openId||openK||noteId||showAdd){ // close the open form first, stay on this tab
     openId=null;openK=null;noteId=null;showAdd=false;clearInterval(tint);t0=null;
     try{history.pushState({tab},'')}catch(x){}
@@ -1038,7 +1038,7 @@ function buyCard(b,due){
    <div style="margin-top:4px"><span style="background:#eaf1ff;color:#1e3a8a;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600">${esc(b.status||'New')}</span></div>
    ${b.last_fu?`<div class="mu">✅ Last worked: ${dshort(b.last_fu)}</div>`:'<div class="mu" style="color:#b45309">⚠️ Not worked yet</div>'}${b.next_fu?`<div class="mu" style="${due?'color:#b45309;font-weight:600':''}">🔁 Next follow-up: ${dshort(b.next_fu)}</div>`:''}${b.visit_at?`<div class="mu">📅 Visit: ${new Date(b.visit_at).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:''}
    ${b.requirement?`<div class="mu" style="margin-top:4px">${esc(b.requirement)}</div>`:''}</div>
-   <div class="acts" style="margin-top:8px">${ph?`<a class="btn" href="tel:${ph}">📞 Call</a><a class="btn" href="javascript:void(0)" onclick="waSheet('buyer',${b.id})">💬 WhatsApp</a><a class="btn" href="javascript:void(0)" onclick="aiDraft(${b.id})" style="background:#f3e8ff;color:#581c87;font-weight:700">🤖 AI draft</a>`:'<span class="mu er">No number</span>'}<a class="btn" href="javascript:void(0)" onclick="buyOpen=${o?'null':b.id};render()" style="background:#e8f7ec;color:#14532d;font-weight:700">${o?'✖ Close':'✏️ Update status'}</a></div>
+   <div class="acts" style="margin-top:8px">${ph?`<a class="btn" href="tel:${ph}">📞 Call</a><a class="btn" href="javascript:void(0)" onclick="waSheet('buyer',${b.id})">💬 WhatsApp</a>`:'<span class="mu er">No number</span>'}<a class="btn" href="javascript:void(0)" onclick="buyOpen=${o?'null':b.id};render()" style="background:#e8f7ec;color:#14532d;font-weight:700">${o?'✖ Close':'✏️ Update status'}</a></div>
    ${o?buyForm(b):''}</div>`;
 }
 function buyForm(b){
@@ -1782,7 +1782,7 @@ function drawerBody(C){
   if(MODE=='rm'&&ME.role!='admin')return `<div class="di" onclick="toggleMode()" style="background:#eaf1ff"><span>👤 <b>Back to Owner work</b></span><span>›</span></div><div class="ds">Relationship Manager</div>`+list.map(t=>`<div class="di" onclick="go('${t[0]}')"><span>${t[1]}</span></div>`).join('')+`<div class="di" onclick="toggleRing()"><span>🔔 New lead sound</span><span class="cnt ${ringState()=='ON'?'hi':''}">${ringState()}</span></div>`;
   const rmBtn=ME.canRM?`<div class="di" onclick="toggleMode()" style="background:#eaf1ff"><span>🤝 <b>Open RM (buyers)</b> <span class="mu">· Relationship Manager</span></span><span>›</span></div>`:'';
   return `<div class="di" onclick="go('${list[0][0]}')"><span>🏠 Home</span></div>`+rmBtn+
-    (ME.role=='admin'?`<div class="di" onclick="location.href='buyers.html'" style="background:#fff7e6"><span>⭐ <b>Properties & Buyers</b> <span class="mu">· Phase 2 (admin only)</span></span><span>›</span></div>`:'')+(ME.role=='admin'?`<div class="di" onclick="closeDrawer();aiSwitch()"><span>🤖 <b>AI RM (WhatsApp)</b> <span class="mu">· on/off + daily limit</span></span><span>›</span></div>`:'')+(ME.role=='admin'?`<div class="di" onclick="go('rep')"><span>📈 Team Report (KPI)</span></div>`:'')+(ME.role=='admin'?`<div class="di" onclick="exportXlsx(this,true)"><span>⬇️ Download Excel <span class="mu">· KPI + all leads</span></span></div><div class="di" onclick="fullBackup(this)"><span>💾 <b>Full backup</b> <span class="mu">· all data, JSON + Excel</span></span></div>`:'')+
+    (ME.role=='admin'?`<div class="di" onclick="location.href='buyers.html'" style="background:#fff7e6"><span>⭐ <b>Properties & Buyers</b> <span class="mu">· Phase 2 (admin only)</span></span><span>›</span></div>`:'')+(ME.role=='admin'?`<div class="di" onclick="go('rep')"><span>📈 Team Report (KPI)</span></div>`:'')+(ME.role=='admin'?`<div class="di" onclick="exportXlsx(this,true)"><span>⬇️ Download Excel <span class="mu">· KPI + all leads</span></span></div><div class="di" onclick="fullBackup(this)"><span>💾 <b>Full backup</b> <span class="mu">· all data, JSON + Excel</span></span></div>`:'')+
     `<div class="di" onclick="toggleQV()"><span>📋 Status Quick View <span class="mu">· ${ME.role=='fe'?'your leads':'whole team'}</span></span><span id="qva">${qvOpen?'▾':'▸'}</span></div>`+
     `<div id="qv" style="display:${qvOpen?'block':'none'};background:#f6f8fb">`+
     QV.map(([k,i])=>`<div class="di" onclick="viewStatus('${k}')"><span>${i} ${ST[k]}</span><span class="cnt ${k=='followup'?'hi':k=='deal_closed'?'gd':''}">${C?C[k]:'…'}</span></div>`).join('')+`</div>`+
@@ -2043,73 +2043,5 @@ window.waSheet=async function(kind,id){
    show()}catch(e){toast(e.message||'Could not open',1)}
 };
 })();
-</script>
-<script>
-window.aiSwitch=async function(){
-  try{
-    var r=await sb.from('wa_settings').select('*').eq('id',1).single();if(r.error)throw r.error;
-    var c=await sb.rpc('wa_sent_today');var sent=c.data||0,st=r.data;
-    var old=document.getElementById('aiov');if(old)old.remove();
-    var d=document.createElement('div');d.id='aiov';
-    d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px';
-    d.innerHTML='<div style="background:#fff;border-radius:14px;max-width:420px;width:100%;padding:16px;box-sizing:border-box">'+
-     '<h3 style="margin:0 0 6px">🤖 AI RM (WhatsApp)</h3>'+
-     '<div style="font-size:13px;color:#555;margin-bottom:10px">Master switch. OFF = koi message nahi jayega.</div>'+
-     '<label style="display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;margin:8px 0"><input type="checkbox" id="ai_en" style="width:22px;height:22px"'+(st.enabled?' checked':'')+'> AI RM chalu</label>'+
-     '<label style="display:block;font-size:13px;margin:10px 0 4px">Roz ke max messages (0–5000)</label>'+
-     '<input id="ai_cap" type="number" min="0" max="5000" value="'+st.daily_cap+'" style="width:100%;box-sizing:border-box;padding:9px;font-size:15px">'+
-     '<div style="margin:10px 0;font-size:13px">Aaj bheje gaye: <b>'+sent+'</b> / '+st.daily_cap+'</div>'+
-     '<div style="font-size:12px;color:#777;margin-bottom:10px">Meta balance (₹) Meta ke Billing page par dikhta hai. Balance khatam = message ruk jayenge.</div>'+
-     '<div style="display:flex;gap:8px"><button id="ai_save" style="flex:1;padding:10px;font-weight:700;background:#14532d;color:#fff;border:0;border-radius:8px">Save</button>'+
-     '<button id="ai_x" style="flex:1;padding:10px;border:1px solid #ccc;background:#fff;border-radius:8px">Close</button></div></div>';
-    document.body.appendChild(d);
-    document.getElementById('ai_x').onclick=function(){d.remove()};
-    document.getElementById('ai_save').onclick=async function(){
-      var cap=parseInt(document.getElementById('ai_cap').value,10);if(isNaN(cap)||cap<0||cap>5000)return toast('Limit 0 se 5000 ke beech',1);
-      var q=await sb.rpc('wa_set',{p_enabled:document.getElementById('ai_en').checked,p_cap:cap});
-      if(q.error)return toast(q.error.message,1);toast('Saved ✅');d.remove();
-    };
-  }catch(e){toast(e.message||'Could not open',1)}
-};
-</script>
-<script>
-/* AI RM Phase 1: draft shown to the RM, sent only on the RM's tap. Server (wa-send) re-checks every safety rule. */
-window.aiDraft=function(id){
-  var b=(typeof BUYL!=='undefined'?BUYL:[]).find(function(x){return x.id==id});if(!b)return toast('Buyer not found',1);
-  var p=(typeof BUYP!=='undefined'?BUYP:{})[b.property_id];
-  if(!p)return toast('Is buyer ki property linked nahi hai, draft nahi ban sakta',1);
-  var worked=!!b.last_fu&&!/^new$/i.test(b.status||'');
-  var tpl=worked?'ed_followup_v2':'ed_welcome_v2';
-  var first=String(b.buyer_name||'Sir/Madam').trim().split(/\s+/)[0];first=first.charAt(0).toUpperCase()+first.slice(1);
-  var nm=String(p.project||'').trim(),bk=String(p.bhk||'').trim();if(bk&&nm.toLowerCase().replace(/\s/g,'').indexOf(bk.toLowerCase().replace(/\s/g,''))<0)nm=(nm+' '+bk).trim();var prop=(nm+(p.locality?', '+p.locality:'')).trim()||p.id;
-  var sr=String(b.source||'').toLowerCase(),src=/housing/.test(sr)?'Housing.com':/99/.test(sr)?'99acres':/magic/.test(sr)?'MagicBricks':'an online property portal';
-  var txt=worked?('Hello '+first+',\n\nThis is Easy Deals, Pune, following up on your enquiry for '+prop+' on '+src+'.\n\nThe property is still available. Would you like to see it in person? We can arrange a visit at a time that suits you.\n\nReply STOP if you do not wish to receive further messages.\n\nRegards,\nEasy Deals, Pune')
-    :('Hello '+first+',\n\nThis is Easy Deals, Pune. You recently enquired about '+prop+' on '+src+', and we are the team handling this property.\n\nWould you like to visit it this week? Please share a convenient day and time, and we will arrange the site visit for you.\n\nIf you would prefer not to receive messages from us, just reply STOP.\n\nRegards,\nEasy Deals, Pune');
-  var old=document.getElementById('aidr');if(old)old.remove();
-  var d=document.createElement('div');d.id='aidr';
-  d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px';
-  var e=function(x){return String(x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
-  d.innerHTML='<div style="background:#fff;border-radius:14px;max-width:440px;width:100%;padding:16px;box-sizing:border-box">'+
-   '<h3 style="margin:0 0 4px">🤖 AI RM draft</h3>'+
-   '<div style="font-size:12px;color:#666;margin-bottom:8px">'+e(b.buyer_name||'Buyer')+' · '+e(p.id)+' · template: '+tpl+'</div>'+
-   '<div style="background:#f4f4f5;border-radius:10px;padding:10px;font-size:14px;line-height:1.45;white-space:pre-wrap">'+e(txt)+'</div>'+
-   '<div style="font-size:12px;color:#777;margin:8px 0">Message approved Meta template se jayega. Master switch band ho, limit bhar gayi ho, 9 AM-8 PM ke bahar ho, buyer ne STOP likha ho, ya aaj message ja chuka ho to nahi jayega.</div>'+
-   '<div id="ai_msg" style="font-size:13px;margin-bottom:8px"></div>'+
-   '<div style="display:flex;gap:8px"><button id="ai_send" style="flex:1;padding:10px;font-weight:700;background:#581c87;color:#fff;border:0;border-radius:8px">Send via AI RM</button>'+
-   '<button id="ai_cp" style="flex:1;padding:10px;border:1px solid #ccc;background:#fff;border-radius:8px">Copy text</button>'+
-   '<button id="ai_x" style="padding:10px;border:1px solid #ccc;background:#fff;border-radius:8px">✖</button></div></div>';
-  document.body.appendChild(d);
-  document.getElementById('ai_x').onclick=function(){d.remove()};
-  document.getElementById('ai_cp').onclick=function(){try{navigator.clipboard.writeText(txt);toast('Copied')}catch(x){toast('Copy nahi hua',1)}};
-  document.getElementById('ai_send').onclick=async function(){
-    var btn=this,m=document.getElementById('ai_msg');btn.disabled=true;btn.textContent='Checking…';
-    try{
-      var r=await sb.functions.invoke('wa-send',{body:{buyer_id:b.id,template:tpl}});
-      var j=r.data;if(!j&&r.error){try{j=await r.error.context.json()}catch(x){j={ok:false,reason:r.error.message}}}
-      if(j&&j.ok){m.style.color='#15803d';m.textContent='✅ Bhej diya gaya';toast('Sent ✅');setTimeout(function(){d.remove()},1200)}
-      else{m.style.color='#b42318';m.textContent='⛔ Nahi gaya: '+((j&&j.reason)||'unknown');btn.disabled=false;btn.textContent='Send via AI RM'}
-    }catch(x){m.style.color='#b42318';m.textContent='⛔ '+(x.message||'error');btn.disabled=false;btn.textContent='Send via AI RM'}
-  };
-};
 </script>
 </body></html>

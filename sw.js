@@ -1,4 +1,4 @@
-const CACHE = 'easydeals-v38';
+const CACHE = 'easydeals-v39';
 const SHELL = ['./', 'index.html', 'buyers.html', 'onboard.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 // 'reload' skips the browser's HTTP cache, so a new version never stores an old page.
