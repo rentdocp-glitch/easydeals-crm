@@ -844,7 +844,7 @@ function welcomeText(p){const d=dd(p);
 
 🎉 *Welcome to the Easydeals Family!*
 
-We are excited to advertise your property to buyers.
+We are excited to market your property to buyers.
 
 🏠 *Address:* ${addr}
 
@@ -1119,7 +1119,7 @@ function owText(){
   if(I.ask.trim()){L.push('');L.push(`🙏 *We need from you*`);L.push(I.ask.trim())}
   L.push('');L.push(`📌 *Since we started:* ${S.l.length} buyer enquiries · ${S.tv} site visit${S.tv==1?'':'s'}`);
   if(p.service_till)L.push(`Your service is active till ${new Date(p.service_till).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}.`);
-  L.push('');L.push(`We are advertising your property to reach more buyers. We will keep you updated every week.`);L.push('');L.push(`Regards,`);L.push(`Team Easy Deals`);
+  L.push('');L.push(`We are marketing your property to reach more buyers. We will keep you updated every week.`);L.push('');L.push(`Regards,`);L.push(`Team Easy Deals`);
   return L.join('\n');
 }
 function owUpd(){owSave();$('#rtx').value=owText()}
