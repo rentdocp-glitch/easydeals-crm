@@ -1208,17 +1208,20 @@ async function stCounts(){
   return Promise.all(Object.keys(ST).map(s=>sb.from('leads').select('*',{count:'exact',head:true}).eq('status',s).then(r=>[s,r.count||0])));
 }
 VIEW['admin:dash']=async()=>{
-  const [calls,cnt,dco,att]=await Promise.all([callsInRange(),stCounts(),dcCard(),attnCard()]);
+  const [calls,cnt,dco,att,low]=await Promise.all([callsInRange(),stCounts(),dcCard(),attnCard(),lowCard()]);
   const C=Object.fromEntries(cnt),total=cnt.reduce((a,c)=>a+c[1],0);
   const talk=calls.reduce((a,c)=>a+(c.duration_sec||0),0);
   const by={};calls.forEach(c=>{const b=by[c.by_id]=by[c.by_id]||{n:0,t:0,m:0};b.n++;b.t+=c.duration_sec||0;if(isMeet(c))b.m++});
   const stat=(a,b,k)=>`<div class="card stat"${k?` style="cursor:pointer" onclick="viewSt='${k}';ST_SUB='';go('st')"`:''}><span class="mu">${a}</span><b>${b}</b></div>`;
-  return att+rangeChips()+dco+`<div class="grid">${stat('Calls',calls.length)}${stat('Talk time',fmt(talk))}${stat('Meetings assigned',calls.filter(isMeet).length)}</div>
+  return att+low+rangeChips()+dco+`<div class="grid">${stat('Calls',calls.length)}${stat('Talk time',fmt(talk))}${stat('Meetings assigned',calls.filter(isMeet).length)}</div>
   <div class="grid">${stat('Total leads',total)}${Object.entries(ST).map(([k,v])=>stat(v,C[k],k)).join('')}</div>
   <div class="card"><b>📲 Incoming call? Enter the number</b><div class="f2" style="grid-template-columns:1fr auto;margin-top:8px"><input id="ln" type="tel" placeholder="Mobile number" onkeydown="if(event.key=='Enter')lookup()"><button class="p" onclick="lookup()">Look up</button></div><div id="lk"></div></div>
   <div class="card"><b>Telecaller performance</b>${Object.entries(by).map(([id,b])=>lr(`<b>${esc(P[id]?.name||'?')}</b><br><span class="mu">${b.n} calls · ${b.m} meetings</span>`,`${fmt(b.t)}<br><span class="mu">talk time</span>`)).join('')||'<p class="mu">No calls in this period</p>'}</div>`;
 };
 /* Admin "Needs attention" panel: live counts straight from the database (no estimates). */
+/* Low enquiries: less than 7 half way or less than 15 at the end of a service month. The database returns all to the admin, only own properties to others. */
+async function lowCard(){try{const r=await sb.rpc('low_lead_alerts');if(r.error||!Array.isArray(r.data)||!r.data.length)return '';
+  return `<div class="card" style="background:#fff7e6;border-color:#f2d08a"><b>⚠️ Low enquiries (${r.data.length})</b>${r.data.map(x=>`<div style="margin-top:8px;padding-top:8px;border-top:1px solid #f2e2bd"><b>${esc([x.bhk,x.project,x.locality].filter(Boolean).join(', '))}</b> <span class="mu">${esc(x.property_id)}</span><div class="mu">${dshort(x.from_d)} to ${dshort(x.to_d)}: <b>${+x.n}</b> enquiries (target ${+x.target}).${x.kind=='month'?' Report not sent to owner.':''}</div><div class="mu">Check price, photos and listing, then call the owner.</div></div>`).join('')}</div>`}catch(e){return ''}}
 async function attnCard(){
   const td=isoToday(),hc=q=>q.then(r=>r.error?null:(r.count||0),()=>null),L=()=>sb.from('leads').select('id',{count:'exact',head:true}),B=()=>sb.from('buyer_leads').select('id',{count:'exact',head:true});
   const [unTc,newL,od,mt,bNew,bUn,bNoP]=await Promise.all([
@@ -1747,14 +1750,14 @@ VIEW['fe:today']=async()=>{
     late=r.data||[];
   }
   const key=(rg?MR.f+'|'+MR.t:d)+'|'+rg;if(MFk!==key){MFk=key;MF=null}
-  const hs=await histMap([...data,...late].map(l=>l.id));
+  const [hs,low]=await Promise.all([histMap([...data,...late].map(l=>l.id)),lowCard()]);
   const done=data.filter(l=>mDone.includes(l.status)).length,pendN=data.filter(l=>mPend.includes(l.status)).length;
   const lab=rg?'Assigned':d===t?'Today':d===shiftDate(t,1)?'Tomorrow':d===shiftDate(t,-1)?'Yesterday':new Date(d+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
   const pen=(rg||d===t)?pendN:data.length-done;
   const fl=MF||((!rg&&d===t)?'pend':'all');
   const show=fl==='pend'?data.filter(l=>mPend.includes(l.status)):fl==='done'?data.filter(l=>mDone.includes(l.status)):data;
   const sel=x=>fl===x?'cursor:pointer;outline:2px solid #2563eb;border-radius:14px':'cursor:pointer';
-  return searchBar('Owner name or number',0,1)+`<div class="card" style="padding:10px"><div style="display:flex;gap:6px;margin-bottom:8px"><button class="${rg?'':'p'}" onclick="mRg(false)" style="flex:1;min-height:40px">Single day</button><button class="${rg?'p':''}" onclick="mRg(true)" style="flex:1;min-height:40px">Date range</button></div>${rg?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><div class="mu">From</div><input type="date" value="${MR.f}" onchange="mSetR('f',this.value)" style="min-height:44px;width:100%"></div><div><div class="mu">To</div><input type="date" value="${MR.t}" onchange="mSetR('t',this.value)" style="min-height:44px;width:100%"></div></div>`:`<div style="display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center"><button onclick="setMD('${shiftDate(d,-1)}')" style="min-height:44px">‹</button><input type="date" value="${d}" onchange="setMD(this.value)" style="min-height:44px"><button onclick="setMD('${shiftDate(d,1)}')" style="min-height:44px">›</button><button class="${d===t?'p':''}" onclick="setMD('${t}')" style="min-height:44px">Today</button></div>`}</div>
+  return low+searchBar('Owner name or number',0,1)+`<div class="card" style="padding:10px"><div style="display:flex;gap:6px;margin-bottom:8px"><button class="${rg?'':'p'}" onclick="mRg(false)" style="flex:1;min-height:40px">Single day</button><button class="${rg?'p':''}" onclick="mRg(true)" style="flex:1;min-height:40px">Date range</button></div>${rg?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><div class="mu">From</div><input type="date" value="${MR.f}" onchange="mSetR('f',this.value)" style="min-height:44px;width:100%"></div><div><div class="mu">To</div><input type="date" value="${MR.t}" onchange="mSetR('t',this.value)" style="min-height:44px;width:100%"></div></div>`:`<div style="display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center"><button onclick="setMD('${shiftDate(d,-1)}')" style="min-height:44px">‹</button><input type="date" value="${d}" onchange="setMD(this.value)" style="min-height:44px"><button onclick="setMD('${shiftDate(d,1)}')" style="min-height:44px">›</button><button class="${d===t?'p':''}" onclick="setMD('${t}')" style="min-height:44px">Today</button></div>`}</div>
   <div class="grid" style="grid-template-columns:repeat(3,1fr)"><div onclick="mFlt('all')" style="${sel('all')}">${tile(lab==='Today'?'Meetings':lab,data.length)}</div><div onclick="mFlt('done')" style="${sel('done')}">${tile('Done',done,'',done?'ok':'')}</div><div onclick="mFlt('pend')" style="${sel('pend')}">${tile('Pending',pen,'',pen?'wr':'')}</div></div>
   <div class="mu" style="margin:4px 2px">Showing ${{all:'all',done:'done',pend:'pending'}[fl]} leads (${show.length})</div>`+
   (show.map(l=>leadCard(l,hs[l.id]||[])).join('')||empty(rg?'No leads in this range.':(d===t&&fl==='pend')?'No pending tasks for today.':'No leads in this list.'))+
@@ -1910,6 +1913,18 @@ function waText(k,b){
   return pitch(p,nm.trim());
 }
 var BL_T=[['details','Property details'],['noans','No answer'],['fu','Follow-up'],['visit','Visit confirmed'],['remind','Visit reminder'],['missed','Visit missed'],['after','After visit'],['price','Price discussion'],['last','Last follow-up']];
+/* Direct Connect: the buyer is asked for a YES, not for a site visit. Numbers are shared from the admin's Direct Connect screen. */
+var isDC=function(p){return !!p&&p.plan=='Direct Connect'};
+var dcLead=function(b,p){return isDC(p)&&!/rent/i.test(p.status||'')&&p.intent!='Rent'&&!(p.intent=='Both'&&/\b(rent|rental|lease)\b/i.test(b.requirement||''))};
+var dcLive=function(p){var c=(p.details||{}).dc||{};return !!c.live_at&&!c.paused_at&&/^available/i.test(p.status||'')&&!(p.service_till&&String(p.service_till).slice(0,10)<new Date().toLocaleDateString('en-CA'))};
+var DCB_T=[['details','Property details'],['noans','No answer'],['fu','Reminder for YES'],['thanks','Closed / not interested']];
+function dcBuyer(k,b,p){
+  var n=function(x){return x!=null&&String(x).trim()!==''},bn=n(b.buyer_name)&&!/^(buyer|unknown|na|n\/a|-)$/i.test(b.buyer_name)?b.buyer_name.trim():'Sir/Madam',d=new Date(String(b.lead_date||'').slice(0,10)+'T00:00:00'),on=isNaN(d)?'':d.toLocaleDateString('en-IN',{day:'numeric',month:'short'}),home=(p.bhk||p.ptype||'property')+' at '+(p.project||p.locality||'');
+  if(k=='fu')return 'Hello '+bn+',\n\nYour enquiry'+(on?' of '+on:'')+' for the '+home+' is still open.\n\nTo connect with the owner, reply YES. Your name and number will be shared with the owner. To close your enquiry, reply NO.\n\nTeam Easy Deals';
+  var f=((p.details||{}).facts||[]).filter(n).slice(0,3);
+  return ['Hello '+bn+',','',/^Matched buyer/i.test(b.remarks||'')?'This home matches your recent property search:':'Thank you for your enquiry'+(on?' dated '+on:'')+'. Here are the details of the property you asked about:','',
+   '🏡 '+[p.bhk||p.ptype,p.project].filter(n).join(' – '),n(p.locality)&&'📍 Location: '+p.locality,+p.price>0&&'💰 Expected Price: '+rs(p.price).replace(/ L$/,' Lakh'),+(p.carpet||p.sqft)>0&&'📐 Carpet Area: '+(+(p.carpet||p.sqft))+' sq. ft.',n(p.floor_no)&&n(p.total_floors)&&'🏢 Floor: '+p.floor_no+' of '+p.total_floors,n(p.furnishing)&&'🛋 Furnishing: '+p.furnishing]
+   .concat(f.length?['','Other Details'].concat(f.map(function(x){return '• '+x})):[],n(p.tour_url)?['','🎥 Property Tour: '+p.tour_url]:[],['','To connect with the owner, reply YES. Your name and mobile number will be shared with the owner so they can contact you about this enquiry.','','Team Easy Deals','Reply STOP to opt out.']).filter(function(x){return x!==false}).join('\n')}
 var first=function(s){return String(s||'').trim().split(/\s+/)[0]||''};
 function fdate(d){try{return new Date(d+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}catch(e){return '(date)'}}
 function ftime(t){if(!t)return '(time)';var h=+t.slice(0,2),m=t.slice(3,5),ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+m+' '+ap}
@@ -1918,16 +1933,16 @@ function ownTxt(k,l,p){
   var pf=window.__prof()||{},fx=(l.fe_id&&pf[l.fe_id]&&pf[l.fe_id].name)?first(pf[l.fe_id].name):'our executive';
   var what='your '+[l.bhk,'property'].filter(Boolean).join(' ')+(l.locality?' in '+l.locality:''),mt=ftime((l.meeting_time||'').slice(0,5));
   var D={
-   first:hi+'This is '+me+' from Easy Deals, Pune. We understand you are planning to sell or rent '+what+'.\n\nWe help owners reach genuine buyers through 99acres, Magicbricks, Housing.com, reels and virtual tours, and our team handles buyer calls and site visits for you.\n\nMay we call you at a convenient time to explain how it works?'+SGN,
-   after:hi+'Thank you for speaking with us today about '+what+'.\n\nIn short: we list your property on the major portals, promote it with a reel and virtual tour, talk to the buyers, and arrange the site visits. You also get regular updates.\n\nPlease let us know a good time for the next step.'+SGN,
+   first:hi+'This is '+me+' from Easy Deals, Pune. We understand you are planning to sell '+what+'.\n\nWe list your property on 99acres, Magicbricks and Housing.com with photos and a 360 virtual tour. When a buyer confirms interest, we connect the buyer directly with you on WhatsApp, so you speak to buyers yourself.\n\nMay we call you at a convenient time to explain how it works?'+SGN,
+   after:hi+'Thank you for speaking with us today about '+what+'.\n\nIn short: we list your property on the major portals and make a virtual tour. Each buyer who asks to connect gets your number, and you get theirs. You then fix the visit and the price directly with the buyer.\n\nPlease let us know a good time for the next step.'+SGN,
    nr:hi+'This is '+me+' from Easy Deals. We tried calling you about '+what+' but could not connect.\n\nPlease tell us a convenient time to call, or reply here if you would like the details on WhatsApp.'+SGN,
-   svc:hi+'Here is how Easy Deals works for '+what+':\n\n1. Professional listing on 99acres, Magicbricks and Housing.com\n2. Reel and virtual tour to attract buyers\n3. Our team speaks to every buyer and arranges site visits\n4. Regular updates to you on enquiries and visits\n\nWe will explain the plan details on a call. When can we speak?'+SGN,
+   svc:hi+'Here is how Easy Deals Direct Connect works for '+what+':\n\n1. Professional listing on 99acres, Magicbricks and Housing.com\n2. Photos and a 360 virtual tour of your property\n3. We share the property details with each buyer who enquires\n4. When a buyer asks to connect, we share your number with them and theirs with you\n5. You speak to the buyer directly and plan the visit\n\nYour number is shared only with buyers who ask for it. We will explain the plan and fees on a call. When can we speak?'+SGN,
    fu:hi+'Just checking in on '+what+'. Have you had a chance to think about listing it with us?\n\nWe are happy to answer any questions. Please reply with a time that suits you.'+SGN,
    meetc:hi+'Your meeting with our executive '+fx+' is confirmed.\n\nDate: '+fdate(l.meeting_date)+'\nTime: '+mt+'\nPlace: '+what+'\n\nPlease keep ready: ownership proof, society details and your expected price. Let us know if your plans change.'+SGN,
    meetr:hi+'A friendly reminder: our executive '+fx+' will meet you today at '+mt+' for '+what+'. Please reply YES to confirm.'+SGN,
    meetd:hi+'Thank you for your time today. Once the registration is complete, we will take photos and a video of your property and start the listing.\n\nPlease share any pending details or documents. Feel free to message us for any questions.'+SGN,
    ni:hi+'Thank you for letting us know. If you decide to sell or rent your property later, please message us anytime and we will be happy to help.'+SGN,
-   welcome:hi+'Welcome to Easy Deals. '+(what.charAt(0).toUpperCase()+what.slice(1))+' is now registered with us.\n\nNext steps: we will take photos and a video, create your listing, and start sharing it with buyers. We will keep you updated on every enquiry and visit.'+SGN};
+   welcome:hi+'Welcome to Easy Deals. '+(what.charAt(0).toUpperCase()+what.slice(1))+' is now registered with us.\n\nNext steps: we will take photos and a video and create your listing. '+(p&&p.plan!='Direct Connect'?'We will keep you updated on every enquiry and visit.':'When a buyer asks to connect, we will share your number with them and send you their name and number.')+SGN};
   return D[k]}
 var OW_T=[['first','New listing owner'],['after','After call'],['nr','Not reachable'],['svc','Service details'],['fu','Follow-up'],['meetc','Meeting confirmed'],['meetr','Meeting reminder'],['meetd','After meeting'],['ni','Not interested now'],['welcome','Welcome (registered)']];
 function dealTxt(k,l,p,n){
@@ -1937,16 +1952,16 @@ function dealTxt(k,l,p,n){
   var pr=((p&&p.project)||l.property||'your property')+(p?' ('+p.id+')':''),ft='\n\nWarm regards,\nTeam Easy Deals';
   var D={
    nol:hi+'Here is a status update on your property, '+pr+'. Your property is live on '+pt+'.\n\nNo buyer enquiry has come in yet. We are monitoring the listing closely, and the overall market is moving slowly at the moment. We will inform you as soon as a genuine enquiry arrives.'+ft,
-   enq:hi+'Good news. We have received '+n+' buyer enquir'+(n===1?'y':'ies')+' for your property, '+pr+'.\n\nOur team is following up with each buyer and will share the visit schedule with you.'+ft,
+   enq:hi+'Good news. We have received '+n+' buyer enquir'+(n===1?'y':'ies')+' for your property, '+pr+'.\n\n'+(isDC(p)?'We share the property details with each buyer and ask if they want to connect with you. When a buyer says yes, you get their name and number.':'Our team is following up with each buyer and will share the visit schedule with you.')+ft,
    vis:hi+'A buyer has shown interest in your property, '+pr+', and a visit is planned on [date] at [time].\n\nPlease let us know if this time works for you.'+ft,
    arr:hi+'Buyers are interested in your property, '+pr+', and we would like to plan site visits smoothly. Could you please tell us which days and timings suit you for visits, and who will be available to open the flat or where the key can be collected?'+ft,
    fb:hi+'A buyer visited your property, '+pr+', on [date]. Feedback: [feedback]\n\nWe will keep following up with the buyer and update you.'+ft,
    offer:hi+'A buyer who visited your property, '+pr+', has shared an offer of [amount]. Would you like to consider it, or share the lowest price you are comfortable with? We will take it forward with the buyer accordingly.'+ft,
-   wk:hi+'Weekly update for '+pr+':\n- Live on: '+pt+'\n- Total enquiries so far: '+n+'\n- Site visits: [number]\n\nWe will keep you posted on any progress.'+ft,
+   wk:hi+'Enquiry update for '+pr+':\n- Live on: '+pt+'\n- Total enquiries so far: '+n+(isDC(p)?'':'\n- Site visits: [number]')+'\n\nWe will keep you posted on any progress.'+ft,
    price:hi+'Your property, '+pr+', has had '+n+' enquiries so far. Based on buyer feedback, a small price adjustment could bring more serious buyers.\n\nMay we discuss this with you on a call?'+ft,
    refresh:hi+'Your listing for '+pr+' has been live for some time. We are refreshing it on the portals so it stays visible to buyers. Please confirm that the property is still available at the same price.'+ft};
   return D[k]}
-var DL_T=[['nol','No leads yet'],['enq','Enquiries received'],['vis','Visit scheduled'],['arr','Visit arrangement'],['fb','Visit feedback'],['offer','Buyer offer'],['wk','Weekly update'],['price','Price advice'],['refresh','Listing refresh']];
+var DL_T=[['nol','No leads yet'],['enq','Enquiries received'],['vis','Visit scheduled'],['arr','Visit arrangement'],['fb','Visit feedback'],['offer','Buyer offer'],['wk','Enquiry update'],['price','Price advice'],['refresh','Listing refresh']];
 var W=null;
 async function loadData(){
   if(Date.now()-loaded<120000&&WAPR.length)return;
@@ -1957,16 +1972,18 @@ async function loadData(){
 function text(){
   var c=W.c,k=W.k;
   if(c.t=='b'){var b=c.b,bn=first(b.buyer_name&&!/^buyer$/i.test(b.buyer_name)?b.buyer_name:''),bh='Hello'+(bn?' '+bn:'')+',\n',bp=P(b.property_id),bw=bp?pShort(bp):'the property';
+   if(dcLead(b,bp)&&(k=='details'||k=='fu'))return dcBuyer(k,b,bp);
    if(k=='missed')return bh+'We missed you at the site visit today. No problem, we can reschedule at a time that suits you. Please reply with a convenient day and time.'+SGN;
    if(k=='price')return bh+'Thank you for your interest in '+bw+'. If you would like to discuss the price, please share your budget and we will speak to the owner and come back to you.'+SGN;
    if(k=='last')return bh+'We have not heard back, so we will assume you have finalised your search. If you are still looking, just reply and we will be happy to help.'+SGN;
    return waText(k,b)}
   if(c.t=='o')return ownTxt(k,c.l,c.p);
   return dealTxt(k,c.l,c.p,c.p?(WAENQ[c.p.id]||0):0)}
-function tlist(){return W.c.t=='b'?BL_T:W.c.t=='o'?OW_T:DL_T}
+function tlist(){return W.c.t=='b'?(dcLead(W.c.b,P(W.c.b.property_id))?DCB_T:BL_T):W.c.t=='o'?OW_T:isDC(W.c.p)?DL_T.filter(function(x){return ['vis','arr','fb','offer'].indexOf(x[0])<0}):DL_T}
 function label(){var t=tlist().find(function(x){return x[0]==W.k});return t?t[1]:W.k}
 function warns(){var c=W.c,w=[];
-  if(c.t=='b'){var p=P(c.b.property_id);if(W.k=='details'&&p&&!p.reel_url&&!p.tour_url)w.push('No Reel or virtual tour link is added for this property.');
+  if(c.t=='b'){var p=P(c.b.property_id);if(dcLead(c.b,p)){if(!dcLive(p))w.push('This Direct Connect property is not live now. Do not message buyers yet.');else w.push('When the buyer replies YES, tell the admin. Numbers are shared only from the Direct Connect screen.');return w}
+   if(W.k=='details'&&p&&!p.reel_url&&!p.tour_url)w.push('No Reel or virtual tour link is added for this property.');
    if((W.k=='visit'||W.k=='remind')&&!c.b.visit_at)w.push('Visit date and time is not set. Set it in the lead first.');
    if((W.k=='visit'||W.k=='remind')&&p&&!(p.details||{}).maps)w.push('Google Maps link is not added for this property.')}
   if(c.t=='o'&&(W.k=='meetc'||W.k=='meetr')&&!c.l.meeting_date)w.push('No meeting is fixed for this lead yet.');
@@ -1991,7 +2008,7 @@ window.waClose=closeWa;
 window.waSend=function(a){
   var c=W.c,body=document.getElementById('watx').value,ph=c.t=='b'?ph10(c.b.buyer_phone):ph10(c.l.phone);
   a.href='https://wa.me/91'+ph+'?text='+encodeURIComponent(body);
-  try{if(c.t=='b'){sb.from('buyer_history').insert({buyer_id:c.b.id,status:c.b.status,note:'💬 WhatsApp sent: '+label()}).then(function(){})}
+  try{if(c.t=='b'){sb.from('buyer_history').insert({buyer_id:c.b.id,status:c.b.status,note:'💬 WhatsApp sent: '+label()+(W.k=='details'&&dcLead(c.b,P(c.b.property_id))?' (Direct Connect)':'')}).then(function(){})}
   else{waLog(ph,body,'out','template')}}catch(e){}
   setTimeout(closeWa,500);return true};
 
@@ -2035,7 +2052,7 @@ window.waSheet=async function(kind,id){
   try{
    toast('Loading…');await loadData();
    if(kind=='buyer'){var b=(typeof BUYL!=='undefined'?BUYL.find(function(x){return x.id==id}):null);if(!b){var r=await sb.from('buyer_leads').select('*').eq('id',id).single();b=r.data}
-    if(!b)return toast('Lead not found',1);W={c:{t:'b',b:b},k:WTdef(b)}}
+    if(!b)return toast('Lead not found',1);W={c:{t:'b',b:b},k:WTdef(b)};if(dcLead(b,P(b.property_id)))W.k=b.status=='Not Interested'?'thanks':b.status&&b.status!='New'?'fu':'details'}
    else if(kind=='prop'){var pp=P(id);if(!pp)return toast('Property not found',1);W={c:{t:'d',l:{name:pp.owner_name,phone:pp.owner_phone,property:pp.project},p:pp},k:'wk'}}
    else{var r2=await sb.from('leads').select('*').eq('id',id).single();var l=r2.data;if(!l)return toast('Lead not found',1);
     if(l.status=='deal_closed'){var ph=ph10(l.phone),p=WAPR.find(function(x){return ph10(x.owner_phone)==ph||(x.owner_phone2&&ph10(x.owner_phone2)==ph)})||null;W={c:{t:'d',l:l,p:p},k:'wk'}}
