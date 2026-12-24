@@ -2,9 +2,9 @@
 // Deploy with "Verify JWT" OFF: every way in has its own check below.
 //   GET  /dc-wa          Meta's one-time address check            (DC_VERIFY_TOKEN)
 //   POST /dc-wa          replies and delivery reports from Meta   (signature made with DC_APP_SECRET)
-//   POST /dc-wa/tick     the one-minute timer                     (header x-dc-key = DC_CRON_KEY)
+//   POST /dc-wa/tick     the one-minute timer                     (header x-dc-key = dc_cron_key in the database Vault)
 //   POST /dc-wa/admin    buttons in the CRM                       (signed-in admin)
-// Secrets: DC_WA_TOKEN, DC_APP_SECRET, DC_VERIFY_TOKEN, DC_CRON_KEY, DC_PIN (6 digits, the number's two-step PIN). They belong to the new Easy Deals number only,
+// Secrets: DC_WA_TOKEN, DC_APP_SECRET, DC_VERIFY_TOKEN, DC_PIN (6 digits, the number's two-step PIN). They belong to the new Easy Deals number only,
 // so they are separate from the WA_* secrets. SUPABASE_URL and the keys are automatic.
 // All rules (who may get what, and when) are in the database functions of 06_direct_connect.sql.
 
@@ -190,7 +190,8 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return new Response("no", { status: 405 });
 
   if (way === "tick") {
-    if (!same(env("DC_CRON_KEY"), req.headers.get("x-dc-key") ?? "")) return new Response("forbidden", { status: 403 });
+    const k = req.headers.get("x-dc-key") ?? "";
+    if (!k || (await rpc("dc_key_ok", { k }).catch(() => false)) !== true) return new Response("forbidden", { status: 403 });
     const did = await rpc("dc_tick");
     // Read approvals every half hour, in case a notice from Meta was missed. A failure here must not stop the messages.
     if (new Date().getMinutes() % 30 === 0) {

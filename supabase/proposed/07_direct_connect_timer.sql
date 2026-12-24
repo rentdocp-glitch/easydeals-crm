@@ -1,9 +1,17 @@
 -- Direct Connect: runs the WhatsApp worker once a minute. Run after 06 and after the dc-wa function is deployed.
--- Before running, save the same long random text in two places:
---   1. Supabase > Edge Functions > Secrets:  DC_CRON_KEY
---   2. Supabase > Integrations > Vault:      a secret named dc_cron_key
+-- The timer's key is made here, stays in the Vault and is never shown to anyone.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
+do $$ begin
+  if not exists (select 1 from vault.secrets where name = 'dc_cron_key') then
+    perform vault.create_secret(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'dc_cron_key', 'Direct Connect one-minute timer');
+  end if;
+end $$;
+-- Only the dc-wa function may ask whether a key is right.
+create or replace function public.dc_key_ok(k text) returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((select decrypted_secret = k from vault.decrypted_secrets where name = 'dc_cron_key'), false) $$;
+revoke all on function public.dc_key_ok(text) from public, anon, authenticated;
+grant execute on function public.dc_key_ok(text) to service_role;
 select cron.schedule('direct-connect', '* * * * *', $$
   select net.http_post(
     url := 'https://sfvpslsexobukgerkixi.supabase.co/functions/v1/dc-wa/tick',

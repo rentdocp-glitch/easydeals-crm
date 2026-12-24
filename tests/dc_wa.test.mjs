@@ -3,7 +3,7 @@
 import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert';
-const E = { SUPABASE_URL: 'http://db', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', DC_WA_TOKEN: 'tok', DC_APP_SECRET: 'sec', DC_VERIFY_TOKEN: 'verify', DC_CRON_KEY: 'cron', DC_PIN: '123456' };
+const E = { SUPABASE_URL: 'http://db', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', DC_WA_TOKEN: 'tok', DC_APP_SECRET: 'sec', DC_VERIFY_TOKEN: 'verify', DC_PIN: '123456' };
 const NEWK = process.argv.includes('--new-keys');
 if (NEWK) Object.assign(E, { SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}', SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_x"}' });
 let handle; globalThis.Deno = { env: { get: k => E[k] }, serve: h => { handle = h } };
@@ -45,6 +45,7 @@ ok((await call('?hub.mode=subscribe&hub.verify_token=verify&hub.challenge=42', n
 ok((await call('?hub.mode=subscribe&hub.verify_token=bad', null, {}, 'GET')).status == 403, 'wrong check word refused');
 ok((await call('', '{}', { 'x-hub-signature-256': 'sha256=00' })).status == 401 && (await call('', '{}')).status == 401, 'fake reply refused');
 ok((await call('/tick', {})).status == 403, 'timer needs its key');
+ok((await call('/tick', {}, { 'x-dc-key': 'wrong' })).status == 403, 'timer refuses a wrong key');
 ok((await call('/admin', { action: 'submit_templates' }, { authorization: 'Bearer telecaller' })).status == 403, 'only admin');
 const adm = a => call('/admin', { action: a }, { authorization: 'Bearer admin-jwt' }).then(r => r.json());
 ok((await adm('connect')).display_phone_number && conn.join() == '111/register,222/subscribed_apps', 'connect number');
