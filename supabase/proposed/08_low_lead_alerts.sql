@@ -1,4 +1,4 @@
--- Low enquiry alerts (read only). Adds one function, changes no table.
+-- Low enquiry alerts, Direct Connect properties only (read only). Adds one function, changes no table.
 -- Service months run from details.service_start. Half way (from day 15): fewer than 7 enquiries.
 -- Month end (shown for 10 days): fewer than 15, and then no report goes to the owner.
 -- Admin gets all properties. Others get only properties whose owner lead is theirs (fe_id) or that are assigned to them.
@@ -10,7 +10,7 @@ language sql stable security definer set search_path to 'public' as $$
   p as (
     select pr.*, case when pr.details->>'service_start' ~ '^\d{4}-\d{2}-\d{2}' then left(pr.details->>'service_start',10)::date end as s
     from properties pr
-    where auth.uid() is not null and pr.status !~* '^(sold|under offer|not available|on hold|rented)'
+    where auth.uid() is not null and pr.plan = 'Direct Connect' and pr.status !~* '^(sold|under offer|not available|on hold|rented)'
       and (ed_is_admin() or auth.uid() = any(pr.assignees)
            or exists (select 1 from leads l where l.id::text = pr.owner_lead_id and l.fe_id = auth.uid()))
   ),

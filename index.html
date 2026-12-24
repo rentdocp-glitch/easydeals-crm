@@ -1957,11 +1957,11 @@ function dealTxt(k,l,p,n){
    arr:hi+'Buyers are interested in your property, '+pr+', and we would like to plan site visits smoothly. Could you please tell us which days and timings suit you for visits, and who will be available to open the flat or where the key can be collected?'+ft,
    fb:hi+'A buyer visited your property, '+pr+', on [date]. Feedback: [feedback]\n\nWe will keep following up with the buyer and update you.'+ft,
    offer:hi+'A buyer who visited your property, '+pr+', has shared an offer of [amount]. Would you like to consider it, or share the lowest price you are comfortable with? We will take it forward with the buyer accordingly.'+ft,
-   wk:hi+'Enquiry update for '+pr+':\n- Live on: '+pt+'\n- Total enquiries so far: '+n+(isDC(p)?'':'\n- Site visits: [number]')+'\n\nWe will keep you posted on any progress.'+ft,
+   wk:hi+(isDC(p)?'Enquiry':'Weekly')+' update for '+pr+':\n- Live on: '+pt+'\n- Total enquiries so far: '+n+(isDC(p)?'':'\n- Site visits: [number]')+'\n\nWe will keep you posted on any progress.'+ft,
    price:hi+'Your property, '+pr+', has had '+n+' enquiries so far. Based on buyer feedback, a small price adjustment could bring more serious buyers.\n\nMay we discuss this with you on a call?'+ft,
    refresh:hi+'Your listing for '+pr+' has been live for some time. We are refreshing it on the portals so it stays visible to buyers. Please confirm that the property is still available at the same price.'+ft};
   return D[k]}
-var DL_T=[['nol','No leads yet'],['enq','Enquiries received'],['vis','Visit scheduled'],['arr','Visit arrangement'],['fb','Visit feedback'],['offer','Buyer offer'],['wk','Enquiry update'],['price','Price advice'],['refresh','Listing refresh']];
+var DL_T=[['nol','No leads yet'],['enq','Enquiries received'],['vis','Visit scheduled'],['arr','Visit arrangement'],['fb','Visit feedback'],['offer','Buyer offer'],['wk','Weekly update'],['price','Price advice'],['refresh','Listing refresh']];
 var W=null;
 async function loadData(){
   if(Date.now()-loaded<120000&&WAPR.length)return;
@@ -1979,7 +1979,7 @@ function text(){
    return waText(k,b)}
   if(c.t=='o')return ownTxt(k,c.l,c.p);
   return dealTxt(k,c.l,c.p,c.p?(WAENQ[c.p.id]||0):0)}
-function tlist(){return W.c.t=='b'?(dcLead(W.c.b,P(W.c.b.property_id))?DCB_T:BL_T):W.c.t=='o'?OW_T:isDC(W.c.p)?DL_T.filter(function(x){return ['vis','arr','fb','offer'].indexOf(x[0])<0}):DL_T}
+function tlist(){return W.c.t=='b'?(dcLead(W.c.b,P(W.c.b.property_id))?DCB_T:BL_T):W.c.t=='o'?OW_T:isDC(W.c.p)?DL_T.filter(function(x){return ['vis','arr','fb','offer'].indexOf(x[0])<0}).map(function(x){return x[0]=='wk'?['wk','Enquiry update']:x}):DL_T}
 function label(){var t=tlist().find(function(x){return x[0]==W.k});return t?t[1]:W.k}
 function warns(){var c=W.c,w=[];
   if(c.t=='b'){var p=P(c.b.property_id);if(dcLead(c.b,p)){if(!dcLive(p))w.push('This Direct Connect property is not live now. Do not message buyers yet.');else w.push('When the buyer replies YES, tell the admin. Numbers are shared only from the Direct Connect screen.');return w}

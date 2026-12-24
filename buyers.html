@@ -1015,7 +1015,7 @@ function sendPitch(id){const p=P(id);const t=pitch(p,'');$('#app').innerHTML=`<b
   <div class="acts"><button class="p" onclick="navigator.clipboard.writeText($('#ptx').value).then(()=>toast('Copied ✅'))">📋 Copy</button><a class="btn g" style="color:#fff" target="_blank" href="#" onclick="this.href='https://wa.me/?text='+encodeURIComponent($('#ptx').value)">Send on WhatsApp</a></div>
   ${!p.reel_url&&!p.tour_url?'<div class="warn">The Reel or Virtual tour link is not added for this property yet. Add it in Property Edit for a better message.</div>':''}</div>`;scrollTo(0,0)}
 
-/* ---------- owner monthly report (WhatsApp, no portal names, no buyer numbers) ----------
+/* ---------- owner monthly report, Direct Connect only (WhatsApp, no portal names, no buyer numbers) ----------
    The month runs from the service start date; without one it is the last calendar month.
    Fewer than OR_MIN enquiries: no report goes to the owner. The low_lead_alerts database function warns the field executive and admin. */
 const ORW=['Online listings refreshed','New Reel posted on social media','New photos added','Virtual tour added','Premium boost / promoted ad','Shared with our buyer network'],OR_MIN=15;
@@ -1028,12 +1028,12 @@ function orPer(p,m){const t=today(),st=String(dd(p).service_start||'');
   if(/^\d{4}-\d\d-\d\d/.test(st)&&st.slice(0,10)<=t){let k=0;while(addM(st,k+1)<=t)k++;return k?{f:addM(st,k-1),t:addD(addM(st,k),-1),svc:1}:{f:st.slice(0,10),t,svc:1,part:1}}
   const c=t.slice(0,8)+'01';return {f:addM(c,-1),t:addD(c,-1)}}
 const orLeads=(p,x)=>{const seen=new Set();return leadsOf(p.id).filter(b=>{const d=String(b.lead_date||'').slice(0,10),k=ph10(b.buyer_phone)||'#'+b.id;if(isMt(b)||d<x.f||d>x.t||seen.has(k))return false;seen.add(k);return true})};
-const orDue=p=>{if(isOff(p)||!dd(p).service_start)return false;const x=orPer(p,'m');return !x.part&&!(p.service_till&&addD(p.service_till,10)<today())&&!(String(dd(p).last_report_at||'')>x.t)&&orLeads(p,x).length>=OR_MIN};
+const orDue=p=>{if(!isDC(p)||isOff(p)||!dd(p).service_start)return false;const x=orPer(p,'m');return !x.part&&!(p.service_till&&addD(p.service_till,10)<today())&&!(String(dd(p).last_report_at||'')>x.t)&&orLeads(p,x).length>=OR_MIN};
 const orKey=()=>'orm_'+OR.p.id+'_'+OR.x.f;
 function orLoad(){let x={};try{x=JSON.parse(localStorage.getItem(orKey())||'{}')}catch(e){}return Object.assign({work:[],fb:'',ask:''},x)}
 function orSave(){try{localStorage.setItem(orKey(),JSON.stringify(OR.in))}catch(e){}}
 async function ownerReport(id,m){
-  const p=P(id);OR={p,m:m||'m',h:[]};OR.x=orPer(p,OR.m);OR.in=orLoad();
+  const p=P(id);if(!isDC(p))return owReport(id);OR={p,m:m||'m',h:[]};OR.x=orPer(p,OR.m);OR.in=orLoad();
   const ids=leadsOf(id).map(b=>b.id),from=dayN(OR.x.f).toISOString(),to=dayN(addD(OR.x.t,1)).toISOString();
   try{for(let i=0;i<ids.length;i+=150){for(let a=0;;a+=1000){const {data,error}=await sb.from('buyer_history').select('id,buyer_id,status,note,at').in('buyer_id',ids.slice(i,i+150)).gte('at',from).lt('at',to).order('id').range(a,a+999);if(error)throw error;OR.h.push(...(data||[]));if((data||[]).length<1000)break}}}
   catch(e){OR=null;return toast('Report not ready, try again: '+(e.message||e),1)}
@@ -1081,6 +1081,66 @@ function orShow(){
   <div class="mu">No portal name, listing ID or buyer number is included.</div>
   <div class="acts"><button class="p" onclick="navigator.clipboard.writeText($('#rtx').value).then(()=>toast('Copied ✅'))">📋 Copy</button>${ow?`<a class="btn g" style="color:#fff" target="_blank" href="#" onclick="orSent();this.href='https://wa.me/91${ow}?text='+encodeURIComponent($('#rtx').value)">WhatsApp ${esc(p.owner_name||'owner')}</a>`:'<span class="er">Owner mobile number is missing</span>'}</div></div>`}`;scrollTo(0,0)}
 function orSent(){const p=OR.p,d=Object.assign({},p.details||{},{last_report_at:today()});p.details=d;sb.from('properties').update({details:d}).eq('id',p.id).then(()=>{})}
+
+/* ---------- owner weekly report, all other plans (WhatsApp, buyer numbers masked) ---------- */
+function owLoad(id){let x={};try{x=JSON.parse(localStorage.getItem('orp_'+id)||'{}')}catch(e){}return Object.assign({days:7,work:[],fb:'',mkt:'',plan:'',ask:'',list:true},x)}
+function owSave(){try{localStorage.setItem('orp_'+OR.p.id,JSON.stringify(OR.in))}catch(e){}}
+async function owReport(id){
+  const p=P(id);OR={p,in:owLoad(id),h:[]};
+  const ids=leadsOf(id).map(b=>b.id);
+  if(ids.length){try{const {data}=await sb.from('buyer_history').select('*').in('buyer_id',ids).gte('at',new Date(Date.now()-31*864e5).toISOString());OR.h=data||[]}catch(e){}}
+  owShow();
+}
+function owStats(){
+  const p=OR.p,l=leadsOf(p.id),now=new Date(),from=new Date(Date.now()-OR.in.days*864e5),fromD=from.toISOString().slice(0,10);
+  const nl=l.filter(b=>String(b.lead_date||'')>=fromD),src=countBy(nl,'source');
+  const hp=OR.h.filter(h=>new Date(h.at)>=from);
+  const fol=new Set(hp.map(h=>h.buyer_id)).size,wa=hp.filter(h=>/^💬 WhatsApp (sent|bheja)/.test(h.note||'')).length;
+  const vd=new Set([...l.filter(b=>b.visit_at&&new Date(b.visit_at)>=from&&new Date(b.visit_at)<=now&&b.status!='Site Visit Scheduled').map(b=>b.id),...hp.filter(h=>h.status=='Site Visit Done').map(h=>h.buyer_id)]).size;
+  const up=l.filter(b=>b.visit_at&&new Date(b.visit_at)>now&&b.status=='Site Visit Scheduled').sort((a,b)=>String(a.visit_at).localeCompare(String(b.visit_at)));
+  const tv=new Set([...l.filter(b=>['Site Visit Done','Deal Closed'].includes(b.status)||(b.visit_at&&new Date(b.visit_at)<=now&&b.status!='Site Visit Scheduled')).map(b=>b.id),...OR.h.filter(h=>h.status=='Site Visit Done').map(h=>h.buyer_id)]).size;
+  return {l,nl,src,fol,wa,vd,up,tv,from,now};
+}
+function owText(){
+  const p=OR.p,I=OR.in,S=owStats(),f=d=>d.toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+  const L=[`*Easy Deals – Weekly Property Report*`,`${p.project||''} (${p.id})`,`${f(S.from)} – ${f(S.now)}`,'',`Dear ${p.owner_name||'Sir/Madam'},`,(I.days==7?`Here is what our team did for your property this week.`:`Here is what our team did for your property in the last ${I.days} days.`),''];
+  L.push(`✅ *Work done*`);
+  L.push(`• Property actively marketed on our online channels and social media`);
+  I.work.forEach(w=>L.push(`• ${w}`));
+  L.push('');L.push(`📊 *Results*`);
+  L.push(`• ${S.nl.length} new buyer enquir${S.nl.length==1?'y':'ies'}`);
+  if(S.fol)L.push(`• ${S.fol} buyer${S.fol==1?'':'s'} followed up by our team`);
+  if(S.wa)L.push(`• Property details shared with ${S.wa} buyer${S.wa==1?'':'s'}`);
+  if(S.vd)L.push(`• ${S.vd} site visit${S.vd==1?'':'s'} done`);
+  if(I.list&&S.nl.length){L.push('');L.push(`*Recent enquiries*`);S.nl.slice().sort((a,b)=>String(b.lead_date).localeCompare(String(a.lead_date))).filter((b,i,a)=>a.findIndex(x=>ph10(x.buyer_phone)==ph10(b.buyer_phone))==i).slice(0,5).forEach(b=>L.push(`• ${dshort(b.lead_date)} – ${(b.buyer_name||'Buyer').split(' ')[0]} (${mask(b.buyer_phone)})`))}
+  if(I.fb.trim()){L.push('');L.push(`💬 *Buyer feedback*`);L.push(I.fb.trim())}
+  if(I.mkt.trim()){L.push('');L.push(`📈 *Market update*`);L.push(I.mkt.trim())}
+  if(S.up.length||I.plan.trim()){L.push('');L.push(`🗓 *Next week*`);if(S.up.length)L.push(`${S.up.length} site visit${S.up.length>1?'s':''} scheduled: ${S.up.slice(0,4).map(b=>new Date(b.visit_at).toLocaleString('en-IN',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})).join('; ')}`);if(I.plan.trim())L.push(I.plan.trim())}
+  if(I.ask.trim()){L.push('');L.push(`🙏 *We need from you*`);L.push(I.ask.trim())}
+  L.push('');L.push(`📌 *Since we started:* ${S.l.length} buyer enquiries · ${S.tv} site visit${S.tv==1?'':'s'}`);
+  if(p.service_till)L.push(`Your service is active till ${new Date(p.service_till).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}.`);
+  L.push('');L.push(`Our team is working to find the right buyer for your property. We will keep you updated every week.`);L.push('');L.push(`Regards,`);L.push(`Team Easy Deals`);
+  return L.join('\n');
+}
+function owUpd(){owSave();$('#rtx').value=owText()}
+function owShow(){
+  const p=OR.p,I=OR.in,ow=ph10(p.owner_phone),last=(p.details||{}).last_report_at;
+  const ta=(k,lab,ph)=>`<div><label>${lab}</label><textarea rows="2" placeholder="${esc(ph)}" oninput="OR.in.${k}=this.value;owUpd()">${esc(I[k])}</textarea></div>`;
+  $('#app').innerHTML=`<button onclick="OR=null;render()" style="margin-bottom:10px">← Back</button>
+  <div class="card"><div class="nm" style="font-size:18px;font-weight:800">📤 Owner weekly report · ${esc(p.id)}</div>
+  <div class="mu">${esc(p.owner_name||'')} · ${last?'Pichhli report: '+dshort(last):'No report sent yet'}</div>
+  <div class="sec">Report for how many days?</div><div class="chips">${[[7,'7 days'],[15,'15 days'],[30,'30 days']].map(d=>`<button class="${I.days==d[0]?'on':''}" onclick="OR.in.days=${d[0]};owSave();owShow()">${d[1]}</button>`).join('')}</div>
+  <div class="sec">What work was done this week? (tick)</div><div class="chips" style="flex-wrap:wrap">${ORW.map((w,i)=>`<button class="${I.work.includes(w)?'on':''}" onclick="const a=OR.in.work,i=a.indexOf(ORW[${i}]);i<0?a.push(ORW[${i}]):a.splice(i,1);owSave();owShow()">${esc(w)}</button>`).join('')}</div>
+  <div class="form">
+  ${ta('fb','💬 What buyers said (in English)','Buyers liked the location; 2 felt the price is slightly high.')}
+  ${ta('mkt','📈 Market update (optional)','Similar 2 BHK flats in this society are listed at ₹68 L – ₹74 L.')}
+  ${ta('plan','🗓 Plan for next week (optional)','Listing refresh and a new Reel. More visits on the weekend.')}
+  ${ta('ask','🙏 What we need from the owner (optional)','Please keep the flat accessible on Sat-Sun, 11 AM – 5 PM.')}
+  <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" style="width:auto;min-height:0" ${I.list?'checked':''} onchange="OR.in.list=this.checked;owUpd()"> Recent enquiries list (numbers hidden)</label></div>
+  <div class="sec">Report (you can edit here before sending)</div>
+  <textarea id="rtx" rows="22" style="font-size:13.5px">${esc(owText())}</textarea>
+  <div class="mu">The report does not include any portal name or Listing ID. Full buyer numbers are not included either.</div>
+  <div class="acts"><button class="p" onclick="navigator.clipboard.writeText($('#rtx').value).then(()=>toast('Copied ✅'))">📋 Copy</button>${ow?`<a class="btn g" style="color:#fff" target="_blank" href="#" onclick="orSent();this.href='https://wa.me/91${ow}?text='+encodeURIComponent($('#rtx').value)">WhatsApp ${esc(p.owner_name||'owner')}</a>`:'<span class="er">Owner mobile number is missing</span>'}</div></div>`;scrollTo(0,0)}
 
 /* ---------- Direct Connect: buyer and owner on WhatsApp (admin) ----------
    By hand (works today): the admin taps, WhatsApp opens with the text ready, and each step is saved in buyer_history.
@@ -1483,8 +1543,8 @@ function ownerUpd(id,k){
    nol:hi+'Thank you for reaching out. Here is a status update on your property, '+pr+'.\n\nYour property is live on '+pt+'.\n\nWe understand your concern that no buyer enquiry has been shared yet. Our team is working on your listing on all portals and monitoring it closely. The overall property market is moving slowly at the moment, and buyers are taking more time to enquire and decide.\n\nAs soon as a genuine enquiry comes in, we will share it with you immediately.'+ft,
    enq:hi+'Good news. We have received '+n+' buyer enquir'+(n===1?'y':'ies')+' for your property, '+pr+'.\n\n'+(isDC(p)?'We share the property details with each buyer and ask if they want to connect with you. When a buyer says yes, you get their name and number.':'Our team is following up with each buyer and will share the details and the visit schedule with you.')+ft,
    vis:hi+'A buyer has shown interest in your property, '+pr+', and a visit is planned on [date] at [time].\n\nPlease let us know if this time works for you.'+ft,
-   wk:hi+'Enquiry update for '+pr+':\n- Live on: '+pt+'\n- Direct enquiries so far: '+n+mx+'\n\nWe will keep you posted on any progress.'+ft};
-  var L={nol:'No leads yet',enq:'Enquiries received',vis:'Visit scheduled',wk:'Enquiry update'};if(isDC(p))delete L.vis;
+   wk:hi+(isDC(p)?'Enquiry':'Weekly')+' update for '+pr+':\n- Live on: '+pt+'\n- Direct enquiries so far: '+n+mx+'\n\nWe will keep you posted on any progress.'+ft};
+  var L={nol:'No leads yet',enq:'Enquiries received',vis:'Visit scheduled',wk:isDC(p)?'Enquiry update':'Weekly update'};if(isDC(p))delete L.vis;
   var chips=Object.keys(L).map(function(x){return '<button onclick="ownerUpd(\''+id+'\',\''+x+'\')" style="margin:0 6px 6px 0;'+(x===k?'background:#e6f1fb;font-weight:600':'')+'">'+L[x]+'</button>'}).join('');
   o.innerHTML='<div style="background:var(--card,#fff);width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px"><div style="display:flex;justify-content:space-between;align-items:center"><b>📊 '+esc(p.id)+' · '+esc(p.project||'')+'</b><button onclick="document.getElementById(\'oum\').remove()">✕</button></div><div class="mu" style="margin:4px 0 8px">Live on: '+esc(live.join(', ')||'-')+(days!==null?' · '+days+' days live':'')+' · '+n+' direct lead'+(n===1?'':'s')+(mm?' + '+mm+' matched':'')+' in CRM</div><div style="margin-bottom:6px">'+chips+'</div><textarea id="oumsg" rows="12" style="width:100%;font-size:13px;line-height:1.5">'+esc(T[k])+'</textarea>'+(ow?'':'<div class="mu er">Owner mobile is missing. Add it from Edit.</div>')+'<div style="display:flex;gap:8px;margin-top:8px"><button onclick="ouWa(\''+ow+'\')">WhatsApp</button><button onclick="ouCp()">Copy</button></div><div class="mu" style="margin-top:6px">Nothing is sent automatically. Review the message, then tap Send in WhatsApp.</div></div>';
 }
