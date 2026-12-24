@@ -1869,7 +1869,7 @@ var PR={filter:function(f){return WAPR.filter(f)}};
 var P=function(id){return WAPR.find(function(p){return p.id==id})};
 var SGN='\n\nRegards,\nTeam Easy Deals';
 function pitch(p,name){
-  if(!p)return `Hello${name?' '+name:''},\nThank you for your property enquiry with Easy Deals. Please share your preferred location and budget, and we will send you matching options.\n\nRegards,\nTeam Easy Deals`;
+  if(!p)return `Hello${name?' '+name:''},\nThank you for your property enquiry with Easy Deals. Could you please tell us which property you enquired about, so that we can share its details?\n\nRegards,\nTeam Easy Deals`;
   const d=p.details||{},n=x=>x!=null&&String(x).trim()!=='';
   const area=p.carpet||p.sqft,typ=(p.ptype&&p.ptype!='Flat')?p.ptype:'Flat';
   const sale=!/rent/i.test(p.status||'')&&p.intent!='Rent';
@@ -1933,7 +1933,7 @@ function ownTxt(k,l,p){
   var pf=window.__prof()||{},fx=(l.fe_id&&pf[l.fe_id]&&pf[l.fe_id].name)?first(pf[l.fe_id].name):'our executive';
   var what='your '+[l.bhk,'property'].filter(Boolean).join(' ')+(l.locality?' in '+l.locality:''),mt=ftime((l.meeting_time||'').slice(0,5));
   var D={
-   first:hi+'This is '+me+' from Easy Deals, Pune. We understand you are planning to sell '+what+'.\n\nWe list your property on 99acres, Magicbricks and Housing.com with photos and a 360 virtual tour. When a buyer confirms interest, we connect the buyer directly with you on WhatsApp, so you speak to buyers yourself.\n\nMay we call you at a convenient time to explain how it works?'+SGN,
+   first:hi+'This is '+me+' from Easy Deals, a property advertising platform in Pune. We understand you are planning to sell '+what+'.\n\nWe list your property on 99acres, Magicbricks and Housing.com with photos and a 360 virtual tour. When a buyer confirms interest, we connect the buyer directly with you on WhatsApp, so you speak to buyers yourself.\n\nMay we call you at a convenient time to explain how it works?'+SGN,
    after:hi+'Thank you for speaking with us today about '+what+'.\n\nIn short: we list your property on the major portals and make a virtual tour. Each buyer who asks to connect gets your number, and you get theirs. You then fix the visit and the price directly with the buyer.\n\nPlease let us know a good time for the next step.'+SGN,
    nr:hi+'This is '+me+' from Easy Deals. We tried calling you about '+what+' but could not connect.\n\nPlease tell us a convenient time to call, or reply here if you would like the details on WhatsApp.'+SGN,
    svc:hi+'Here is how Easy Deals Direct Connect works for '+what+':\n\n1. Professional listing on 99acres, Magicbricks and Housing.com\n2. Photos and a 360 virtual tour of your property\n3. We share the property details with each buyer who enquires\n4. When a buyer asks to connect, we share your number with them and theirs with you\n5. You speak to the buyer directly and plan the visit\n\nYour number is shared only with buyers who ask for it. We will explain the plan and fees on a call. When can we speak?'+SGN,
@@ -1941,7 +1941,7 @@ function ownTxt(k,l,p){
    meetc:hi+'Your meeting with our executive '+fx+' is confirmed.\n\nDate: '+fdate(l.meeting_date)+'\nTime: '+mt+'\nPlace: '+what+'\n\nPlease keep ready: ownership proof, society details and your expected price. Let us know if your plans change.'+SGN,
    meetr:hi+'A friendly reminder: our executive '+fx+' will meet you today at '+mt+' for '+what+'. Please reply YES to confirm.'+SGN,
    meetd:hi+'Thank you for your time today. Once the registration is complete, we will take photos and a video of your property and start the listing.\n\nPlease share any pending details or documents. Feel free to message us for any questions.'+SGN,
-   ni:hi+'Thank you for letting us know. If you decide to sell or rent your property later, please message us anytime and we will be happy to help.'+SGN,
+   ni:hi+'Thank you for letting us know. If you would like to advertise your property later, please message us anytime.'+SGN,
    welcome:hi+'Welcome to Easy Deals. '+(what.charAt(0).toUpperCase()+what.slice(1))+' is now registered with us.\n\nNext steps: we will take photos and a video and create your listing. '+(p&&p.plan!='Direct Connect'?'We will keep you updated on every enquiry and visit.':'When a buyer asks to connect, we will share your number with them and send you their name and number.')+SGN};
   return D[k]}
 var OW_T=[['first','New listing owner'],['after','After call'],['nr','Not reachable'],['svc','Service details'],['fu','Follow-up'],['meetc','Meeting confirmed'],['meetr','Meeting reminder'],['meetd','After meeting'],['ni','Not interested now'],['welcome','Welcome (registered)']];
@@ -1956,9 +1956,9 @@ function dealTxt(k,l,p,n){
    vis:hi+'A buyer has shown interest in your property, '+pr+', and a visit is planned on [date] at [time].\n\nPlease let us know if this time works for you.'+ft,
    arr:hi+'Buyers are interested in your property, '+pr+', and we would like to plan site visits smoothly. Could you please tell us which days and timings suit you for visits, and who will be available to open the flat or where the key can be collected?'+ft,
    fb:hi+'A buyer visited your property, '+pr+', on [date]. Feedback: [feedback]\n\nWe will keep following up with the buyer and update you.'+ft,
-   offer:hi+'A buyer who visited your property, '+pr+', has shared an offer of [amount]. Would you like to consider it, or share the lowest price you are comfortable with? We will take it forward with the buyer accordingly.'+ft,
+   offer:hi+'A buyer who visited your property, '+pr+', has shared an offer of [amount]. The price is your decision. Please share your reply and we will pass it on to the buyer.'+ft,
    wk:hi+(isDC(p)?'Enquiry':'Weekly')+' update for '+pr+':\n- Live on: '+pt+'\n- Total enquiries so far: '+n+(isDC(p)?'':'\n- Site visits: [number]')+'\n\nWe will keep you posted on any progress.'+ft,
-   price:hi+'Your property, '+pr+', has had '+n+' enquiries so far. Based on buyer feedback, a small price adjustment could bring more serious buyers.\n\nMay we discuss this with you on a call?'+ft,
+   price:hi+'Your property, '+pr+', has had '+n+' enquiries so far. A change in the listed price can bring more enquiries on your advertisement.\n\nThe price is your decision. Would you like to update it?'+ft,
    refresh:hi+'Your listing for '+pr+' has been live for some time. We are refreshing it on the portals so it stays visible to buyers. Please confirm that the property is still available at the same price.'+ft};
   return D[k]}
 var DL_T=[['nol','No leads yet'],['enq','Enquiries received'],['vis','Visit scheduled'],['arr','Visit arrangement'],['fb','Visit feedback'],['offer','Buyer offer'],['wk','Weekly update'],['price','Price advice'],['refresh','Listing refresh']];
@@ -1974,8 +1974,8 @@ function text(){
   if(c.t=='b'){var b=c.b,bn=first(b.buyer_name&&!/^buyer$/i.test(b.buyer_name)?b.buyer_name:''),bh='Hello'+(bn?' '+bn:'')+',\n',bp=P(b.property_id),bw=bp?pShort(bp):'the property';
    if(dcLead(b,bp)&&(k=='details'||k=='fu'))return dcBuyer(k,b,bp);
    if(k=='missed')return bh+'We missed you at the site visit today. No problem, we can reschedule at a time that suits you. Please reply with a convenient day and time.'+SGN;
-   if(k=='price')return bh+'Thank you for your interest in '+bw+'. If you would like to discuss the price, please share your budget and we will speak to the owner and come back to you.'+SGN;
-   if(k=='last')return bh+'We have not heard back, so we will assume you have finalised your search. If you are still looking, just reply and we will be happy to help.'+SGN;
+   if(k=='price')return bh+'Thank you for your interest in '+bw+'. The owner decides the price. If you would like to make an offer, please share it here and we will pass it on to the owner.'+SGN;
+   if(k=='last')return bh+'We have not heard back, so we will close your enquiry for '+bw+'. If you are still interested in it, just reply here.'+SGN;
    return waText(k,b)}
   if(c.t=='o')return ownTxt(k,c.l,c.p);
   return dealTxt(k,c.l,c.p,c.p?(WAENQ[c.p.id]||0):0)}

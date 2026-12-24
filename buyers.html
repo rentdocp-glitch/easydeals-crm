@@ -844,7 +844,7 @@ function welcomeText(p){const d=dd(p);
 
 🎉 *Welcome to the Easydeals Family!*
 
-${isDC(p)?'We are excited to advertise your property to buyers.':'We are excited to assist you in finding the right buyer for your property.'}
+We are excited to advertise your property to buyers.
 
 🏠 *Address:* ${addr}
 
@@ -908,14 +908,14 @@ const projInfo=p=>p&&PROJ.find(x=>x.re.test(String(p.project||'')));
 // A "Both" property is a rent enquiry only when the lead itself says rent.
 const rentLead=(p,b)=>!!p&&!!b&&p.intent=='Both'&&/\b(rent|rental|lease)\b/i.test(b.requirement||'')&&!/\b(sale|sell|buy|buying|purchase|resale)\b/i.test(b.requirement||'');
 function pitch(p,name,src,b){
-  if(!p)return `Hello${name?' '+name:''},\nThank you for your property enquiry with Easy Deals. Please share your preferred location and budget, and we will send you matching options.\n\nRegards,\nTeam Easy Deals`;
+  if(!p)return `Hello${name?' '+name:''},\nThank you for your property enquiry with Easy Deals. Could you please tell us which property you enquired about, so that we can share its details?\n\nRegards,\nTeam Easy Deals`;
   const d=p.details||{},n=x=>x!=null&&String(x).trim()!=='';
   const area=p.carpet||p.sqft,typ=(p.ptype&&p.ptype!='Flat')?p.ptype:'Flat';
   const sale=!/rent/i.test(p.status||'')&&p.intent!='Rent'&&!rentLead(p,b);
   const L=[],rent=!sale;
   L.push(`Hello${name?' '+name:''},`);L.push('');
   L.push(`Thank you for your enquiry${n(src)?(src=='Website'?' through our website':' on '+src):''}! This is Easy Deals.`);L.push('');
-  L.push('We have a property that matches your interest:');L.push('');
+  L.push('Here are the property details:');L.push('');
   L.push(`🏡 ${[p.bhk,typ].filter(n).join(' ')} for ${sale?'Sale':'Rent'}`);
   const loc=[p.project,p.locality,p.city].filter(n).join(', ');if(loc)L.push(`📍 ${loc}`);
   if(sale&&p.price)L.push(`💰 Price: ${rs(p.price).replace(/ L$/,' Lakh')}`);else if(p.rent)L.push(`💰 Rent: ₹${Number(p.rent).toLocaleString('en-IN')} per month`);
@@ -1018,7 +1018,7 @@ function sendPitch(id){const p=P(id);const t=pitch(p,'');$('#app').innerHTML=`<b
 /* ---------- owner monthly report, Direct Connect only (WhatsApp, no portal names, no buyer numbers) ----------
    The month runs from the service start date; without one it is the last calendar month.
    Fewer than OR_MIN enquiries: no report goes to the owner. The low_lead_alerts database function warns the field executive and admin. */
-const ORW=['Online listings refreshed','New Reel posted on social media','New photos added','Virtual tour added','Premium boost / promoted ad','Shared with our buyer network'],OR_MIN=15;
+const ORW=['Online listings refreshed','New Reel posted on social media','New photos added','Virtual tour added','Premium boost / promoted ad','Shared with interested buyers'],OR_MIN=15;
 let OR=null;
 const isoD=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),dayN=s=>new Date(String(s).slice(0,10)+'T00:00:00');
 const addM=(s,k)=>{const a=dayN(s),d=new Date(a.getFullYear(),a.getMonth()+k,1);d.setDate(Math.min(a.getDate(),new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return isoD(d)};
@@ -1030,7 +1030,7 @@ function orPer(p,m){const t=today(),st=String(dd(p).service_start||'');
 const orLeads=(p,x)=>{const seen=new Set();return leadsOf(p.id).filter(b=>{const d=String(b.lead_date||'').slice(0,10),k=ph10(b.buyer_phone)||'#'+b.id;if(isMt(b)||d<x.f||d>x.t||seen.has(k))return false;seen.add(k);return true})};
 const orDue=p=>{if(!isDC(p)||isOff(p)||!dd(p).service_start)return false;const x=orPer(p,'m');return !x.part&&!(p.service_till&&addD(p.service_till,10)<today())&&!(String(dd(p).last_report_at||'')>x.t)&&orLeads(p,x).length>=OR_MIN};
 const orKey=()=>'orm_'+OR.p.id+'_'+OR.x.f;
-function orLoad(){let x={};try{x=JSON.parse(localStorage.getItem(orKey())||'{}')}catch(e){}return Object.assign({work:[],fb:'',ask:''},x)}
+function orLoad(){let x={};try{x=JSON.parse(localStorage.getItem(orKey())||'{}')}catch(e){}if(x.work)x.work=x.work.filter(w=>ORW.includes(w));return Object.assign({work:[],fb:'',ask:''},x)}
 function orSave(){try{localStorage.setItem(orKey(),JSON.stringify(OR.in))}catch(e){}}
 async function ownerReport(id,m){
   const p=P(id);if(!isDC(p))return owReport(id);OR={p,m:m||'m',h:[]};OR.x=orPer(p,OR.m);OR.in=orLoad();
@@ -1083,7 +1083,7 @@ function orShow(){
 function orSent(){const p=OR.p,d=Object.assign({},p.details||{},{last_report_at:today()});p.details=d;sb.from('properties').update({details:d}).eq('id',p.id).then(()=>{})}
 
 /* ---------- owner weekly report, all other plans (WhatsApp, buyer numbers masked) ---------- */
-function owLoad(id){let x={};try{x=JSON.parse(localStorage.getItem('orp_'+id)||'{}')}catch(e){}return Object.assign({days:7,work:[],fb:'',mkt:'',plan:'',ask:'',list:true},x)}
+function owLoad(id){let x={};try{x=JSON.parse(localStorage.getItem('orp_'+id)||'{}')}catch(e){}if(x.work)x.work=x.work.filter(w=>ORW.includes(w));return Object.assign({days:7,work:[],fb:'',mkt:'',plan:'',ask:'',list:true},x)}
 function owSave(){try{localStorage.setItem('orp_'+OR.p.id,JSON.stringify(OR.in))}catch(e){}}
 async function owReport(id){
   const p=P(id);OR={p,in:owLoad(id),h:[]};
@@ -1119,7 +1119,7 @@ function owText(){
   if(I.ask.trim()){L.push('');L.push(`🙏 *We need from you*`);L.push(I.ask.trim())}
   L.push('');L.push(`📌 *Since we started:* ${S.l.length} buyer enquiries · ${S.tv} site visit${S.tv==1?'':'s'}`);
   if(p.service_till)L.push(`Your service is active till ${new Date(p.service_till).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}.`);
-  L.push('');L.push(`Our team is working to find the right buyer for your property. We will keep you updated every week.`);L.push('');L.push(`Regards,`);L.push(`Team Easy Deals`);
+  L.push('');L.push(`We are advertising your property to reach more buyers. We will keep you updated every week.`);L.push('');L.push(`Regards,`);L.push(`Team Easy Deals`);
   return L.join('\n');
 }
 function owUpd(){owSave();$('#rtx').value=owText()}
@@ -1533,7 +1533,7 @@ function olParts(){
 function ownerUpd(id,k){
   var p=PR.find(function(x){return x.id===id});if(!p)return;k=k||'nol';
   var o=document.getElementById('oum');if(!o){o=document.createElement('div');o.id='oum';o.style.cssText='position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center';document.body.appendChild(o)}
-  var ow=ph10(p.owner_phone),mt=function(l){return /^Matched buyer/i.test(String(l.remarks||''))},al=BL.filter(function(l){return l.property_id===id}),n=al.filter(function(l){return !mt(l)}).length,mm=al.length-n,mx=mm?'\n- Similar buyers matched from nearby listings: '+mm:'';
+  var ow=ph10(p.owner_phone),mt=function(l){return /^Matched buyer/i.test(String(l.remarks||''))},al=BL.filter(function(l){return l.property_id===id}),n=al.filter(function(l){return !mt(l)}).length,mm=al.length-n,mx=mm?'\n- Buyers looking for similar homes nearby: '+mm:'';
   var live=['99acres','Housing','Magicbricks','Social Media','Easy Deals Platform'];
   var pt=live.length?live.join(', ').replace(/, ([^,]*)$/,' and $1'):'your selected property portals';
   var days=p.date_added?Math.max(0,Math.floor((Date.now()-new Date(p.date_added+'T00:00:00').getTime())/864e5)):null;
