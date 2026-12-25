@@ -143,7 +143,7 @@ E'Hello {{1}},\n\nWe received your enquiry on {{2}}. Details of the property, as
 '["Rahul","23 Dec 2026","2 BHK","Sample Heights","Baner","₹85 Lakh","780","5","11","Semi Furnished"]',
 '[{"act":"connect","title":"Connect with Owner"}]'),
 ('dc_buyer_matched_v1','MARKETING',
-E'Hello {{1}},\n\nThis property, advertised by its owner on Easy Deals, matches your recent search:\n\n🏡 {{2}} at {{3}}, {{4}}\n💰 {{5}}\n📐 Carpet area: {{6}} sq ft\n🏢 Floor: {{7}} of {{8}}\n🛋 {{9}}\n\n✅ Zero brokerage. Tap the button below to speak directly with the owner. Your name and number will be shared with the owner at the same time.\n\nTeam Easy Deals\nReply STOP to opt out.',
+E'Hello {{1}},\n\nThank you for your enquiry with Easy Deals on a property portal. Here is another property, advertised by its owner, that may suit you:\n\n🏡 {{2}} at {{3}}, {{4}}\n💰 {{5}}\n📐 Carpet area: {{6}} sq ft\n🏢 Floor: {{7}} of {{8}}\n🛋 {{9}}\n\n✅ Zero brokerage. Tap the button below to speak directly with the owner. Your name and number will be shared with the owner at the same time.\n\nTeam Easy Deals\nReply STOP to opt out.',
 '["Rahul","2 BHK","Sample Heights","Baner","₹85 Lakh","780","5","11","Semi Furnished"]',
 '[{"act":"connect","title":"Connect with Owner"}]'),
 ('dc_buyer_reminder_v1','UTILITY',
