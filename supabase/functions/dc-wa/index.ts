@@ -148,9 +148,9 @@ async function webhook(body: Json): Promise<number> {
 }
 
 // ---------- templates ----------
-async function meta(path: string, body?: Json): Promise<Json> {
+async function meta(path: string, body?: Json, token = env("DC_WA_TOKEN")): Promise<Json> {
   const r = await fetch(`${GRAPH()}/${path}`, { method: body ? "POST" : "GET", signal: AbortSignal.timeout(20000),
-    headers: { Authorization: `Bearer ${env("DC_WA_TOKEN")}`, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error?.error_user_msg ?? j.error?.message ?? `HTTP ${r.status}`);
   return j;
@@ -215,6 +215,10 @@ export async function handle(req: Request): Promise<Response> {
         if (!/^\d{6}$/.test(env("DC_PIN"))) return json({ error: "Save the 6-digit DC_PIN secret first" }, 400);
         await meta(`${s.phone_number_id}/register`, { messaging_product: "whatsapp", pin: env("DC_PIN") });
         await meta(`${s.waba_id}/subscribed_apps`, {});
+        // Gives Meta this address for replies. Meta checks it at once with DC_VERIFY_TOKEN, so a wrong secret shows up here.
+        const app = (await meta("app?fields=id")).id;
+        await meta(`${app}/subscriptions`, { object: "whatsapp_business_account", callback_url: `${env("SUPABASE_URL")}/functions/v1/dc-wa`,
+          verify_token: env("DC_VERIFY_TOKEN"), fields: "messages,message_template_status_update,template_category_update" }, `${app}|${env("DC_APP_SECRET")}`);
         return json(await meta(`${s.phone_number_id}?fields=display_phone_number,verified_name,quality_rating`));
       }
       return json({ error: "unknown action" }, 400);

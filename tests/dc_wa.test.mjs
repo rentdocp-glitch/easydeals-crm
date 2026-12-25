@@ -22,7 +22,9 @@ globalThis.fetch = async (u, o = {}) => {
       const t = p.split('?')[0]; return new Response(sql(`select coalesce(json_agg(x),'[]') from ${t} x`));
     } catch (e) { return new Response(String(e.stderr || e), { status: 400 }) }
   }
-  assert(u.startsWith('https://graph.facebook.com/')); assert.equal(o.headers.Authorization, 'Bearer tok');
+  assert(u.startsWith('https://graph.facebook.com/')); assert.equal(o.headers.Authorization, u.endsWith('/subscriptions') ? 'Bearer 333|sec' : 'Bearer tok');
+  if (u.endsWith('/app?fields=id')) return Response.json({ id: '333' });
+  if (u.endsWith('/subscriptions')) { assert(b.callback_url == 'http://db/functions/v1/dc-wa' && b.verify_token == 'verify' && b.fields.includes('messages')); conn.push('333/subscriptions'); return Response.json({ success: true }) }
   if (u.endsWith('/messages')) { if (metaFail) return Response.json({ error: metaFail }, { status: 400 }); sent.push(b); return Response.json({ messages: [{ id: 'wamid.' + ++n }] }) }
   if (/\/(register|subscribed_apps)$/.test(u)) { conn.push(u.split('v26.0/')[1]); return Response.json({ success: true }) }
   if (/\/111\?/.test(u)) return Response.json({ display_phone_number: '+91 90000 00000' });
@@ -48,7 +50,7 @@ ok((await call('/tick', {})).status == 403, 'timer needs its key');
 ok((await call('/tick', {}, { 'x-dc-key': 'wrong' })).status == 403, 'timer refuses a wrong key');
 ok((await call('/admin', { action: 'submit_templates' }, { authorization: 'Bearer telecaller' })).status == 403, 'only admin');
 const adm = a => call('/admin', { action: a }, { authorization: 'Bearer admin-jwt' }).then(r => r.json());
-ok((await adm('connect')).display_phone_number && conn.join() == '111/register,222/subscribed_apps', 'connect number');
+ok((await adm('connect')).display_phone_number && conn.join() == '111/register,222/subscribed_apps,333/subscriptions', 'connect number');
 await adm('submit_templates');
 ok(tpl.length == 7 && tpl.every(t => t.components[0].text.length <= 1024 && !/^\{\{|\}\}$/.test(t.components[0].text) && (t.components[0].text.match(/\{\{\d+\}\}/g) || []).length == t.components[0].example.body_text[0].length && t.components[1].buttons.every(b => b.text.length <= 20)), '7 templates in the shape Meta asks for');
 await adm('templates'); await adm('submit_templates');
