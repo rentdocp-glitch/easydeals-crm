@@ -8,11 +8,15 @@
     {id:'u-admin',name:'Admin',role:'admin'},{id:'u-tc1',name:'Priyanka',role:'telecaller'},
     {id:'u-tc2',name:'Padama',role:'telecaller'},{id:'u-fe1',name:'Ashok',role:'fe'},{id:'u-fe2',name:'Atul',role:'fe'}];
   const sts=['new','ringing','callback','followup','prospect','meeting_assigned','meeting_done','online_meet_done','not_interested','not_available','deal_closed'];
-  const leads = sts.map((s,i)=>({id:100+i,name:'Owner '+i,phone:'98765432'+String(10+i),phone2:null,property:'Society '+i,price:'85 L',price_l:85,status:s,
+  // Fictional owners. Long names, a missing price, a missing size and a crore price are there on purpose.
+  const own=[['Meera Joshi','Sunrise Heights','Baner','2 BHK',845,78],['Rohan Kulkarni','Green Valley Residency','Wakad','3 BHK',1240,112],['Venkatasubramanian Krishnamurthy Iyer','Shree Ganesh Cooperative Housing Society Phase 2','Pimple Saudagar','2 BHK',910,86.5],
+    ['Sneha Patil','Lake Vista','Bavdhan','1 BHK',560,49],['Imran Shaikh','Palm Court','Kharadi','3 BHK',1385,145],['Anita Deshpande','River Edge','Aundh','2 BHK',null,94],['Vikram Rao','Silver Oak','Hinjawadi','2 BHK',780,null],
+    ['Kavita More','Maple Woods','Ravet','2 BHK',802,68],['Suresh Nair','Orchid Park','Wagholi','1 BHK',515,38],['Farida Contractor','Hill Crest','Kothrud','4 BHK',2150,265],['Prakash Jadhav','Blue Bells','Narhe','2 BHK',735,62]];
+  const leads = sts.map((s,i)=>({id:100+i,name:own[i][0],phone:'98765432'+String(10+i),phone2:i==4?'9812345670':null,property:own[i][1],price:own[i][5]?own[i][5]+' L':'',price_l:own[i][5],status:s,
     tc_id:'u-tc1',fe_id:'u-fe1',meeting_date:today,meeting_time:'11:00',follow_date:today,follow_time:'10:00',created_at:now,status_at:now,status_by:'u-tc1',
-    locality:'Baner',address:'',zone_id:1,area_id:1,bhk:'2',sqft:900,remarks:i%2?'24 Nov · Priyanka: old note':'',dup_of:null,meet_at:now,deal_at:now,tc_at:now,att_at:now}));
-  const props=[{id:'ED-001',owner_lead_id:110,owner_name:'Owner 10',owner_phone:'9876543220',project:'Society 10',bhk:'2 BHK',status:'Available - Sale',locality:'Baner',price:'85 L',assignees:[uid],details:{},portal_status:'',created_at:now,updated_at:now,date_added:today}];
-  const buyers=[{id:1,code:'B-1',lead_date:today,property_id:'ED-001',source:'99acres',buyer_name:'Rahul',buyer_phone:'9123456780',status:'New',assignees:[uid],assigned_to:uid,created_at:now,updated_at:now,next_fu:today}];
+    locality:own[i][2],address:'',zone_id:1,area_id:1,bhk:own[i][3],sqft:own[i][4],remarks:i%2?'24 Nov · Priyanka: wants to sell before March, call after 6 pm':'',dup_of:null,meet_at:now,deal_at:now,tc_at:now,att_at:now}));
+  const props=[{id:'ED-001',owner_lead_id:110,owner_name:'Prakash Jadhav',owner_phone:'9876543220',project:'Blue Bells',bhk:'2 BHK',status:'Available - Sale',locality:'Baner',price:'85 L',assignees:[uid],details:{},portal_status:'',created_at:now,updated_at:now,date_added:today}];
+  const buyers=[{id:1,code:'B-1',lead_date:today,property_id:'ED-001',source:'99acres',buyer_name:'Rahul Sawant',buyer_phone:'9123456780',status:'New',assignees:[uid],assigned_to:uid,created_at:now,updated_at:now,next_fu:today}];
   const T={profiles,leads,properties:props,buyer_leads:buyers,zones:[{id:1,name:'West',sort:1,active:true}],areas:[{id:1,name:'Baner',norm:'baner',zone_id:1,status:'approved',aliases:[]}],
     calls:[{id:1,lead_id:101,phone:'9876543211',by_id:'u-tc1',duration_sec:65,outcome:'Ringing',created_at:now}],device_calls:[],call_events:[],message_log:[],lead_assignment_log:[],lead_shares:[],dup_requests:[],
     buyer_history:[],invoices:[],team_access:[],assign_rules:[],app_settings:[{k:'zone_ui_team',v:'1'}],wa_settings:[{id:1,enabled:false,daily_cap:50}],wa_messages:[],area_audit:[]};

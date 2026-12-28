@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1e3a8a">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#14609c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -341,10 +341,12 @@ html{background:var(--bg)}
 .di.on{background:#eef4ff;color:var(--pr);font-weight:700}
 @media(min-width:1400px){#app{grid-template-columns:1fr 1fr 1fr}}
 </style>
+<link rel="stylesheet" href="ui.css">
 </head><body>
-<header id="hdr" style="display:none"><div class="hl"><button onclick="location.href='./'" aria-label="Back">↩</button><div><b>📝 Property Onboarding</b><br><span id="who"></span></div></div><div></div></header>
+<header id="hdr" style="display:none"><div class="hl"><button onclick="location.href='./'" aria-label="Back">↩</button><div><b>Property onboarding</b><br><span id="who"></span></div></div><div></div></header>
 <main id="app"></main>
 <div id="toast"></div>
+<script src="ui.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>
 const SB_URL='https://sfvpslsexobukgerkixi.supabase.co',SB_KEY='sb_publishable_YckWE6w7_PM9Q8ysBM-XFg_KBQwYDEa';
@@ -353,7 +355,7 @@ const sb=window.SB_MOCK||supabase.createClient(SB_URL,SB_KEY);
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ph10=s=>String(s||'').replace(/\D/g,'').slice(-10);
-function toast(m,e){const t=$('#toast');t.textContent=m;t.className=e?'err':'';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3500)}
+function toast(m,e){const t=$('#toast');t.textContent=m;t.className=e?'err':'';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',e?6000:3200)}
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const plusDays=n=>{const d=new Date(Date.now()+n*864e5);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const lakh=v=>{v=parseFloat(v);return v?Math.round(v*1e5):null};
@@ -376,7 +378,7 @@ const STEPS=[
  {title:'Owner and Flat',f:[
   T('owner_name','Owner name',{req:1}),
   T('owner_phone','Mobile shared with us',{req:1,type:'tel',v:'phone'}),
-  T('owner_phone2','Doosra mobile',{type:'tel'}),
+  T('owner_phone2','Second mobile',{type:'tel'}),
   T('owner_email','Email',{type:'email'}),
   C('intent','What to do',['Sell','Rent','Both'],{req:1}),
   C('ptype','Property type',['Flat','Row House','Bungalow / Villa','Penthouse','Duplex','Plot','Shop / Office'],{req:1}),
@@ -459,12 +461,14 @@ function loadDraft(){try{return JSON.parse(localStorage.getItem(DK)||'null')}cat
 function clearDraft(){try{localStorage.removeItem(DK)}catch(e){}}
 
 /* ---------- login ---------- */
-function showLogin(m){$('#hdr').style.display='none';$('#app').innerHTML=`<div class="login"><h1>EasyDeals CRM</h1><div class="mu">Property Onboarding</div><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password" onkeydown="if(event.key=='Enter')login()"><button class="p" onclick="login()">Login</button><div class="er" id="lerr">${esc(m||'')}</div></div>`}
-async function login(){const {data,error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(error){$('#lerr').textContent='Wrong email or password.';return}boot(data.user)}
+function showLogin(m){$('#hdr').style.display='none';$('#app').innerHTML=`<div class="login"><h1>EasyDeals CRM</h1><div class="mu">Property Onboarding</div><input id="em" type="email" aria-label="Email" placeholder="Email"><input id="pw" type="password" aria-label="Password" placeholder="Password" onkeydown="if(event.key=='Enter')login()"><button class="p" onclick="login()">Login</button><div class="er" id="lerr">${esc(m||'')}</div></div>`}
+async function login(){const btn=$('.login .p');if(btn.disabled)return;btn.disabled=true;btn.textContent='Signing in…';$('#lerr').textContent='';
+  let data,error;try{({data,error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value}))}catch(e){error=e}
+  if(error){btn.disabled=false;btn.textContent='Login';$('#lerr').textContent=/fetch|network/i.test(error.message||'')?'No internet. Please try again.':'Wrong email or password.';return}boot(data.user)}
 async function boot(user){
   const {data:me}=await sb.from('profiles').select('*').eq('id',user.id).single();
   if(!me){showLogin('Profile not found.');return}
-  ME=me;await loadZA();$('#hdr').style.display='flex';$('#who').textContent=(me.name||'')+' · Property onboarding';
+  ME=me;await loadZA();$('#hdr').style.display='flex';$('#who').textContent=(me.name||'')+' · '+(ME.role=='fe'?'Field Exec':ME.role=='admin'?'Admin':'Telecaller');
   const u=new URLSearchParams(location.search);
   if(u.get('copy')){return showCopy(u.get('copy'))}
   const dr=loadDraft();const lid=u.get('lead');
@@ -489,16 +493,16 @@ function render(){
   let h=`<div class="stp">${STEPS.map((x,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div>
   <div style="font-size:19px;font-weight:800;margin:0 2px">Step ${step+1}/4 · ${esc(s.title)}</div>
   ${LEAD&&LEAD.name?`<div class="mu" style="margin:2px">From owner lead: ${esc(LEAD.name)} · ${esc(LEAD.phone||'')}</div>`:''}
-  ${s.opt?'<div class="mu" style="margin:4px 2px">Jitfill whatever you know. All of this is optional.</div>':''}<div class="card" style="margin-top:10px">`;
+  ${s.opt?'<div class="mu" style="margin:4px 2px">Fill in whatever you know. All of this is optional.</div>':''}<div class="card" style="margin-top:10px">`;
   s.f.forEach(x=>{
     if(x.showIf&&!x.showIf(D))return;
     if(x.row)h+=`<div class="g2">${x.row.map(y=>`<div>${fieldHtml(y)}</div>`).join('')}</div>`;
     else if(x.row3)h+=`<div class="g3">${x.row3.map(y=>`<div>${fieldHtml(y)}</div>`).join('')}</div>`;
-    else if(x.photos&&!DRIVE_URL&&D.photo_mode=='Take now with camera')h+=`<div class="err">Photos will now go to Google Drive. Its setup is pending, until then <b>"Professional shoot later"</b> select.</div>`;
+    else if(x.photos&&!DRIVE_URL&&D.photo_mode=='Take now with camera')h+=`<div class="err">Photos will now go to Google Drive. Its setup is pending, so for now choose <b>"Professional shoot later"</b>.</div>`;
     else if(x.photos)h+=D.photo_mode=='Take now with camera'?`<div class="q">Photos (at least 5) <em>*</em></div><input type="file" accept="image/*" multiple onchange="addPhotos(this.files)"><div class="ph">${PH.map((p,i)=>`<div><img src="${p.url}"><b onclick="PH.splice(${i},1);render()">✕</b></div>`).join('')}</div><div class="mu">${PH.length} photos selected · each photo will be resized and saved</div>`:'';
     else h+=fieldHtml(x);
   });
-  h+=`</div><div id="er"></div><div class="bar">${step?'<button onclick="go(-1)">← Peeche</button>':''}<button class="p" onclick="${step<3?'go(1)':'submit()'}">${step<3?'Aage →':'✅ Save'}</button></div>`;
+  h+=`</div><div id="er"></div><div class="bar">${step?'<button onclick="go(-1)">Back</button>':''}<button class="p" onclick="${step<3?'go(1)':'submit()'}">${step<3?'Next':'✅ Save'}</button></div>`;
   $('#app').innerHTML=h;
 }
 function pick(k,o){const f=FIELDS.find(x=>x.k==k),was=D[k];if(f.multi){const a=D[k]||[];D[k]=a.includes(o)?a.filter(x=>x!=o):a.concat(o)}else D[k]=D[k]==o&&!f.req?null:o;if(k=='plan')dcPlan(was);saveDraft();const y=scrollY;render();scrollTo(0,y)}
@@ -508,8 +512,8 @@ function check(i){
   if(i==0){if(D.owner_phone&&ph10(D.owner_phone).length!=10)miss.push('Mobile must be 10 digits');if(D.pincode&&!/^\d{6}$/.test(String(D.pincode).trim()))miss.push('Pin code must be 6 digits')}
   if(i==3&&isDC(D)&&D.intent=='Rent')miss.push('Direct Connect is only for sale properties: choose another plan');
   if(i==3&&isDC(D)&&D.service_start&&D.service_till&&D.service_till<=D.service_start)miss.push('Service end must be after service start');
-  if(i==3&&D.photo_mode=='Take now with camera'&&!DRIVE_URL)miss.push('Photos Drive setup is pending: "Professional shoot later" select');
-  else if(i==3&&D.photo_mode=='Take now with camera'&&PH.length<5)miss.push('At least 5 photos ('+PH.length+' chuni)');
+  if(i==3&&D.photo_mode=='Take now with camera'&&!DRIVE_URL)miss.push('Photos Drive setup is pending: choose "Professional shoot later"');
+  else if(i==3&&D.photo_mode=='Take now with camera'&&PH.length<5)miss.push('At least 5 photos ('+PH.length+' selected)');
   return miss;
 }
 function go(d){if(d>0){const m=check(step);if(m.length){$('#er').innerHTML=`<div class="err"><b>Still to be filled:</b><br>• ${m.map(esc).join('<br>• ')}</div>`;$('#er').scrollIntoView({behavior:'smooth'});return}}step=Math.max(0,Math.min(3,step+d));saveDraft();render();scrollTo(0,0)}
@@ -602,10 +606,10 @@ const dcD=x=>x?new Date(x+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric'
 function showDone(){
   const {id,p}=DONE;const ow=ph10(p.owner_phone);
   $('#app').innerHTML=`<div class="card" style="text-align:center;border:2px solid #15803d"><div style="font-size:42px">✅</div><div style="font-size:21px;font-weight:800">Property saved</div><div class="big" style="font-size:30px;font-weight:800;color:var(--pr)">${esc(id)}</div><div class="mu">${esc(p.owner_name)} · ${esc(p.project)} ${esc(p.flat_no||'')}</div></div>
-  ${DONE.ph&&DONE.ph.total?`<div class="card"><b>📷 Photos → Google Drive</b><div class="mu">${DONE.ph.done}/${DONE.ph.total} upload hui${DONE.ph.done<DONE.ph.total&&!DONE.ph.fail?' · in progress… do not close the page':''}</div>${DONE.ph.fail?`<div class="err">Some photos did not upload (${esc(DONE.ph.err||'')}). Check your internet and try again.</div><button class="p" onclick="driveUpload()">🔁 Upload again</button>`:''}${DONE.ph.done==DONE.ph.total?'<div class="ok">✅ All photos saved in Drive '+esc(DONE.id)+' folder</div>':''}</div>`:''}
+  ${DONE.ph&&DONE.ph.total?`<div class="card"><b>📷 Photos → Google Drive</b><div class="mu">${DONE.ph.done}/${DONE.ph.total} uploaded${DONE.ph.done<DONE.ph.total&&!DONE.ph.fail?' · in progress… do not close the page':''}</div>${DONE.ph.fail?`<div class="err">Some photos did not upload (${esc(DONE.ph.err||'')}). Check your internet and try again.</div><button class="p" onclick="driveUpload()">🔁 Upload again</button>`:''}${DONE.ph.done==DONE.ph.total?'<div class="ok">✅ All photos saved in Drive '+esc(DONE.id)+' folder</div>':''}</div>`:''}
   <div class="card"><b>1. Send summary to owner</b><div class="mu">WhatsApp will open with the message ready; you just tap Send.</div>
   <div class="acts"><a class="btn g" style="color:#fff" target="_blank" href="https://wa.me/91${ow}?text=${encodeURIComponent(summary(id,p))}">📲 WhatsApp ${esc(p.owner_name)}</a></div></div>
-  ${isDC(p)?`<div class="card" style="border:2px solid #1e3a8a"><b>🤝 Direct Connect: owner permission</b><div class="mu">Send this now and ask the owner to reply YES before you leave. No number is shared without it.</div><div class="acts"><a class="btn p" target="_blank" href="https://wa.me/91${ow}?text=${encodeURIComponent(dcAsk(p))}">Ask owner on WhatsApp</a></div></div>`:''}
+  ${isDC(p)?`<div class="card" style="border:2px solid var(--pr)"><b>🤝 Direct Connect: owner permission</b><div class="mu">Send this now and ask the owner to reply YES before you leave. No number is shared without it.</div><div class="acts"><a class="btn p" target="_blank" href="https://wa.me/91${ow}?text=${encodeURIComponent(dcAsk(p))}">Ask owner on WhatsApp</a></div></div>`:''}
   <div class="card"><b>2. Details for the portal listing</b><div class="mu">Copy from here while filling the portal form in the office.</div><div class="acts"><a class="btn" href="?copy=${encodeURIComponent(id)}">📋 Portal copy screen</a></div></div>
   <div class="acts"><button onclick="DONE=null;D={};PH=[];LEAD=null;step=0;history.replaceState(null,'',location.pathname);FIELDS.forEach(f=>{if(f.def)D[f.k]=f.def;if(f.defFn)D[f.k]=f.defFn()});render()">➕ New property</button></div>`;
 }
