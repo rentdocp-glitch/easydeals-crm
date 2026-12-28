@@ -453,14 +453,15 @@ async function render(){
   updateBell();
   const rid=++RID,busy=openId||noteId||showAdd;
   const ck=[ME.role,MODE,tab,DR.id,DR.day,q,cDate,fZn,fLoc,fBhk,fSt,msOpen,RANGE,repTab,viewSt,(typeof ST_SUB=='string'?ST_SUB+ST_LIM:''),mDate,showF,CMP,JSON.stringify(GX)].join('|');
-  if(!busy&&VC[ck])$('#app').innerHTML=VC[ck];else if(!busy)$('#app').innerHTML=skel(3);
+  const bn=tab==list[0][0]?'<img class="hbn" src="assets/home-banner.jpg" width="1080" height="480" alt="">':'';
+  if(!busy&&VC[ck])$('#app').innerHTML=VC[ck];else if(!busy)$('#app').innerHTML=bn+skel(3);
   const dbp=(ME.role=='telecaller'&&tab!='deal'&&MODE!='rm')?dealBanner().catch(()=>''):Promise.resolve('');
   let h;
   try{h=await VIEW[ME.role+':'+tab]()}catch(e){h=`<div class="errc"><div class="ei">⚠️</div><div><b>Something went wrong</b><div class="mu">${esc(e.message||e)}</div><div class="acts"><button class="p" onclick="render()">⟳ Try again</button></div></div></div>`}
   const nb=await dbp;
   if(rid!=RID)return;
-  $('#app').innerHTML=nb+h;
-  if(!busy)VC[ck]=nb+h;
+  $('#app').innerHTML=bn+nb+h;
+  if(!busy)VC[ck]=bn+nb+h;
 }
 let RID=0;const VC={};
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('#inst').style.display='inline-block'});
