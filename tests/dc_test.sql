@@ -161,6 +161,13 @@ select pg_temp.lead('Z2','T-1','Test Hand','9830000001'); select dc_tick(); sele
 -- account problem keeps the message
 select pg_temp.lead('V1','T-1','Test Pay','9840000001'); select dc_tick(); select dc_sent((x->>'id')::bigint,false,null,'131042 payment',false,30) from jsonb_array_elements(dc_claim(50)) x;
 select pg_temp.ok((select status='queued' and tries=0 and not_before>now() from dc_messages where phone='9840000001'),'payment problem: message waits, not lost');
+-- Meta accepts the message, then reports a payment problem (seen live on 27 Dec 2026)
+select pg_temp.lead('V2','T-1','Test Pay Two','9840000002'); select dc_tick(); select dc_sent((x->>'id')::bigint,true,'wamid.pay1',null) from jsonb_array_elements(dc_claim(50)) x where x->>'to'='919840000002';
+select dc_status('wamid.pay1','failed','131042 payment');
+select pg_temp.ok((select status='queued' and not_before>now() and wa_msg_id is null from dc_messages where phone='9840000002') and (select state='queued' from dc_links where buyer_phone='9840000002') and not exists(select 1 from dc_help where phone='9840000002'),'late payment problem: sent again, buyer not lost');
+update dc_messages set not_before=now() where phone='9840000002'; select dc_sent((x->>'id')::bigint,true,'wamid.pay2',null) from jsonb_array_elements(dc_claim(50)) x where x->>'to'='919840000002';
+select dc_status('wamid.pay1','failed','131042 payment'); select dc_status('wamid.pay2','delivered',null);
+select pg_temp.ok((select status='delivered' and tries=2 from dc_messages where phone='9840000002') and (select state='sent' from dc_links where buyer_phone='9840000002'),'second try delivered, late report of the first try ignored');
 -- Meta changes
 select dc_template_status('dc_owner_buyer_v1','APPROVED','MARKETING'); select pg_temp.ok(dc_ok('dc_owner_buyer_v1'),'owner is still told even if Meta calls it marketing');
 select dc_template_status('dc_buyer_details_v1','APPROVED','MARKETING'); select pg_temp.ok(not dc_ok('dc_buyer_details_v1'),'buyer text stops by default'); update dc_settings set allow_marketing=true; select pg_temp.ok(dc_ok('dc_buyer_details_v1'),'admin may allow it');

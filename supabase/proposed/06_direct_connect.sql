@@ -414,7 +414,13 @@ begin
   select * into m from dc_messages where wa_msg_id = p_wa_id and direction = 'out' for update;
   if m.id is null then return false; end if;
   if m.status = 'failed' then return true; end if;
-  if p_status = 'failed' then
+  if p_status = 'failed' and p_error ~ '^131042' and m.status = 'sent' then
+    -- Meta reports a payment problem after accepting the message: nothing reached the person, so it is sent again
+    -- after 3 minutes, then every 30 minutes. dc_claim drops it after 36 hours, and the admin is told from the second failure on.
+    update dc_messages set status = 'queued', sent_at = null, wa_msg_id = null, not_before = now() + case when m.tries <= 1 then interval '3 minutes' else interval '30 minutes' end, error = p_error where id = m.id;
+    if m.purpose = 'first' then update dc_links set state = 'queued', sent_at = null where id = m.link_id and state = 'sent'; end if;
+    if m.tries > 1 then perform dc_need_help(null, null, null, null, 'account_problem', p_error); end if;
+  elsif p_status = 'failed' then
     update dc_messages set status = 'failed', error = p_error where id = m.id; perform dc_failed(m, p_error);
   elsif (p_status = 'delivered' and m.status = 'sent') or (p_status = 'read' and m.status in ('sent','delivered')) then
     update dc_messages set status = p_status where id = m.id;
