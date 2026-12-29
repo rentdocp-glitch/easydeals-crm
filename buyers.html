@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1e3a8a">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#14609c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -234,7 +234,7 @@ a{color:var(--pr2)}
 .pt .ps{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600}
 .ps.live{background:#e0f5e6;color:#1b6b34}.ps.off{background:#fde4e4;color:#9b1c1c}.ps.unk{background:#eef0f3;color:#4a5361}.ps.no{background:#f6f7f9;color:#9aa3b2}
 .oacts{display:flex;gap:8px;margin-top:8px}.oacts a{flex:1;text-align:center;padding:9px 8px;font-size:14px;font-weight:700;border-radius:11px;text-decoration:none}
-.oacts .c{background:#eaf1ff;color:#1e3a8a;border:1px solid #cfe0fb}.oacts .w{background:#25d366;color:#fff}
+.oacts .c{background:#eaf1ff;color:var(--pr);border:1px solid #cfe0fb}.oacts .w{background:#25d366;color:#fff}
 .hitc{border:2px solid #15803d!important;background:#f3fff7}
 .tsel{border-color:#2563eb!important;background:#eef4ff!important}
 html,body{overflow-x:hidden;max-width:100vw}main,#app,.card{min-width:0;max-width:100%}
@@ -357,13 +357,15 @@ html{background:var(--bg)}
 .di.on{background:#eef4ff;color:var(--pr);font-weight:700}
 @media(min-width:1400px){#app{grid-template-columns:1fr 1fr 1fr}}
 </style>
+<link rel="stylesheet" href="ui.css">
 </head><body>
-<header id="hdr" style="display:none"><div class="hl"><button onclick="openDrawer()" aria-label="Menu">☰</button><div><b>🏠 EasyDeals CRM</b><br><span id="who">Admin · Buyers</span></div></div><div style="display:flex;gap:8px"><button onclick="location.href='./'" aria-label="Main CRM" title="Main CRM">↩</button><button onclick="reload()" aria-label="Refresh" title="Refresh">⟳</button></div></header>
+<header id="hdr" style="display:none"><div class="hl"><button onclick="openDrawer()" aria-label="Menu">☰</button><div><b id="ttl">Properties</b><br><span id="who">Admin · Buyers</span></div></div><div style="display:flex;gap:8px"><button onclick="location.href='./'" aria-label="Main CRM" title="Main CRM">↩</button><button onclick="reload()" aria-label="Refresh" title="Refresh">⟳</button></div></header>
 <main id="app"></main>
 <nav id="nav" style="display:none"></nav>
 <div id="ov" onclick="closeDrawer()"></div>
-<aside id="dr"><div class="dh"><div class="av">A</div><div><b id="dnm">Admin</b><div class="mu">Buyers (admin only)</div></div><button class="x" onclick="closeDrawer()">✕</button></div><div id="drb"></div><div class="dbot"><div style="min-width:0;flex:1"><div class="em" id="dem"></div></div><button class="r" onclick="logout()">⎋ Logout</button></div></aside>
+<aside id="dr"><div class="dh"><div class="av">A</div><div><b id="dnm">Admin</b><div class="mu">Buyers (admin only)</div></div><button class="x" aria-label="Close menu" onclick="closeDrawer()">✕</button></div><div id="drb"></div><div class="dbot"><div style="min-width:0;flex:1"><div class="em" id="dem"></div></div><button class="r" onclick="logout()">⎋ Logout</button></div></aside>
 <div id="toast"></div>
+<script src="ui.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>
 const SB_URL='https://sfvpslsexobukgerkixi.supabase.co';
@@ -377,7 +379,7 @@ const dshort=x=>x?new Date(x).toLocaleDateString('en-IN',{day:'2-digit',month:'s
 const dtime=x=>x?new Date(x).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 const rs=n=>{n=+n;if(!n)return '';return n>=1e7?'₹'+(n/1e7).toFixed(2).replace(/\.?0+$/,'')+' Cr':'₹'+(n/1e5).toFixed(2).replace(/\.?0+$/,'')+' L'};
 const mask=p=>{p=ph10(p);return p?p.slice(0,2)+'xxxxxx'+p.slice(8):''};
-function toast(m,err){const t=$('#toast');t.textContent=m;t.className=err?'err':'';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3200);unbusy()}
+function toast(m,err){const t=$('#toast');t.textContent=m;t.className=err?'err':'';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',err?6000:3200);unbusy()}
 /* Double-tap guard: a save/action button cannot fire twice. It unlocks when the result toast shows, the screen redraws, a confirm is cancelled, or after 8 s. */
 const BUSYRX=/^\s*(save\w*|reqDup|decDup|doTransfer|doTag|doMerge|doImport|doDelete|addLead|xGo|xUndo|nhSave|buySave|dcDone|rSave|payAdd|mbImport|invSave|tAssign)\(/;
 function unbusy(b){(b?[b]:document.querySelectorAll('[data-busy]')).forEach(x=>{delete x.dataset.busy;x.classList.remove('busy')})}
@@ -403,11 +405,13 @@ if(location.hash=='#buyers-new'){tab='buyers';fSt='New'}
 function showLogin(msg){
   $('#hdr').style.display='none';$('#nav').style.display='none';
   $('#app').innerHTML=`<div class="login"><img src="icon-192.png" alt="Easy Deals" style="width:96px;height:96px;border-radius:24px;display:block;margin:0 auto 6px"><h1>EasyDeals CRM</h1><div class="mu" style="margin:-4px 0 6px">Buyers · admin only</div>
-  <input id="em" type="email" placeholder="Email" autocomplete="username">
-  <input id="pw" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key=='Enter')login()">
+  <input id="em" type="email" aria-label="Email" placeholder="Email" autocomplete="username">
+  <input id="pw" type="password" aria-label="Password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key=='Enter')login()">
   <button class="p" onclick="login()">Login</button><div class="er" id="lerr">${esc(msg||'')}</div></div>`;
 }
-async function login(){const {data,error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(error){$('#lerr').textContent='Wrong email or password.';return}boot(data.user)}
+async function login(){const btn=$('.login .p');if(btn.disabled)return;btn.disabled=true;btn.textContent='Signing in…';$('#lerr').textContent='';
+  let data,error;try{({data,error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value}))}catch(e){error=e}
+  if(error){btn.disabled=false;btn.textContent='Login';$('#lerr').textContent=/fetch|network/i.test(error.message||'')?'No internet. Please try again.':'Wrong email or password.';return}boot(data.user)}
 async function logout(){await sb.auth.signOut();ME=null;showLogin()}
 async function boot(user){
   const pre=fetchAll();pre.catch(()=>{}); // data starts loading while the profile is checked
@@ -456,6 +460,7 @@ const nextCode=()=>{const n=BL.map(b=>+String(b.code||'').replace(/\D/g,'')||0);
 const NAV=[['props','🏢 Properties'],['buyers','🧑‍🤝‍🧑 Buyers'],['fu','🔁 Follow-up'],['deal','✅ Deal Closed'],['rep','📈 Report']];
 function go(t){tab=t;BLIM=60;fRep=false;openP=null;openB=null;q='';editP=null;addB=false;newFromLead=null;dupOk=false;closeDrawer();render();window.scrollTo(0,0)}
 function render(){
+  $('#ttl').textContent=({props:'Properties',buyers:'Buyer leads',fu:'Follow-up',deal:'Deal closed owners',rep:'Report',team:'Assign work',un:'Unassigned leads',access:'Team access',mb:'Bulk upload'})[tab]||'Direct Connect';
   $('#nav').innerHTML=NAV.map(([id,lab])=>{const i=lab.indexOf(' ');return `<button class="${tab==id?'on':''}" onclick="go('${id}')"><span class="ni">${lab.slice(0,i)}</span><span class="nl">${lab.slice(i+1)}</span></button>`}).join('');
   let h='';
   try{h=(VIEW[tab]||VIEW.props)()}catch(e){console.error(e);h=`<div class="errc"><div class="ei">⚠️</div><div><b>Something went wrong</b><div class="mu">${esc(e.message||e)}</div></div></div>`}
@@ -609,7 +614,7 @@ VIEW.props=()=>{
    <div class="card stat"><div class="mu">Active properties</div><b>${PR.filter(p=>!isOff(p)).length}</b></div>
    <div class="card stat" onclick="go('un')" style="cursor:pointer"><div class="mu">Unassigned</div><b class="${un?'wr':''}">${un}</b></div></div>
   <div class="chips">${[['active','Active'],['off','⏸ Off market'],['sold','Sold'],['all','All']].concat(renewL.length||pShow=='renew'?[['renew','⏳ Renewal '+renewL.length]]:[]).concat(repL.length||pShow=='rep'?[['rep','📤 Report due '+repL.length]]:[]).concat(feeL.length||pShow=='fee'?[['fee','💰 Success fee pending '+feeL.length]]:[]).concat(dueL.length||pShow=='due'?[['due','💳 Package pending '+dueL.length]]:[]).map(c=>`<button class="${pShow==c[0]?'on':''}" onclick="pShow='${c[0]}';render()">${c[1]}</button>`).join('')}<button onclick="editP={};render()">➕ New</button></div>${zbar}
-  <input placeholder="📞 Number or name: owner, ED-ID, project, area" inputmode="search" value="${esc(q)}" oninput="q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=$('#app input[inputmode=search]');if(i){i.focus();i.setSelectionRange(99,99)}},350)" style="margin-bottom:10px">
+  <input aria-label="Search owner, number, ED-ID, project or area" placeholder="Owner, number, ED-ID, project, area" inputmode="search" value="${esc(q)}" oninput="q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=$('#app input[inputmode=search]');if(i){i.focus();i.setSelectionRange(99,99)}},350)" style="margin-bottom:10px">
   ${list.map(({p,l})=>`<div class="card lc" onclick="openP='${esc(p.id)}';render();scrollTo(0,0)" style="cursor:pointer">
     <div class="row"><div style="flex:1;min-width:0"><div class="own">👤 <b>${esc(p.owner_name||'Owner ?')}</b><span class="ob">✅ Deal Closed Owner</span></div><div class="nm" style="font-size:15px">${esc(p.id)} · ${esc(p.project||'-')}</div></div><div style="text-align:right"><div class="big">${l.length}</div><div class="mu" style="font-size:11px">buyer leads</div></div></div>
     <div class="mu">${esc(p.bhk||'')} · ${esc(p.locality||'')} ${p.price?'· '+rs(p.price):''} ${isSold(p)?'· <b class="er">'+esc(p.status)+'</b>':isOff(p)?'· <b class="wr">'+esc(p.status)+'</b>'+((p.details||{}).recheck_date?' · ⏰ '+esc(p.details.recheck_date):''):''}</div>
@@ -805,7 +810,7 @@ function dcItems(p){const d=dd(p),plot=/plot/i.test(p.ptype||'');
     ['avail','For sale: status is Available - Sale',/^available/i.test(p.status||'')&&!/rent/i.test(p.status||'')&&p.intent!='Rent']]}
 const dcReady=p=>dcItems(p).every(x=>x[2]);
 function dcState(p){const c=dcOf(p);return !c.live_at?['Not live','#eceff4','#475569']:c.paused_at?['Paused','#fff0d2','#92400e']:!dcReady(p)?['Live · fix needed','#fde4e4','#9b1c1c']:['Live','#dcf5e4','#14532d']}
-const dcTag=p=>{if(!isDC(p))return '';const s=dcState(p);return `<span class="pill" style="background:#dfe9ff;color:#1e3a8a">🤝 Direct Connect</span><span class="pill" style="background:${s[1]};color:${s[2]}">${s[0]}</span>`};
+const dcTag=p=>{if(!isDC(p))return '';const s=dcState(p);return `<span class="pill" style="background:#dfe9ff;color:var(--pr)">🤝 Direct Connect</span><span class="pill" style="background:${s[1]};color:${s[2]}">${s[0]}</span>`};
 function dcCard(p){if(!isDC(p))return '';const c=dcOf(p),it=dcItems(p),n=it.filter(x=>!x[2]).length,id=esc(p.id),facts=(dd(p).facts||[]).filter(has).length;
   return `<div class="card" id="dccard" style="margin:10px 0 0;border:2px solid #c9d8f7"><div class="row"><b>🤝 Go live checklist</b><span class="pill" style="background:${n?'#fff0d2':'#dcf5e4'};color:${n?'#92400e':'#14532d'}">${n?n+' pending':'All done'}</span></div>
   ${it.map(x=>`<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span>${x[2]?'✅':'❌'}</span><span style="flex:1">${x[1]}${x[0]=='yes'&&c.yes_at?` <span class="mu">· ${dmy(c.yes_at)}</span>`:''}</span>${x[0]=='yes'?`<button onclick="dcYes('${id}',${x[2]?0:1})">${x[2]?'Undo':'Owner replied YES'}</button>`:x[2]?'':`<button onclick="editP=Object.assign({},P('${id}'));render();scrollTo(0,0)">Fill</button>`}</div>`).join('')}
@@ -1002,8 +1007,8 @@ function waShow(){const b=waB,p=P(b.property_id),ph=ph10(b.buyer_phone),t=waText
   if((waK=='visit'||waK=='remind')&&!b.visit_at)warn.push('Visit date-time is not set. Open the lead and "Site visit" fill it, then send the message.');
   if((waK=='visit'||waK=='remind')&&p&&!(p.details||{}).maps)warn.push('Google Maps location link is not added. Add it in Property Edit so the buyer can find the way easily.');
   $('#app').innerHTML=`<button onclick="waB=null;render()" style="margin-bottom:10px">← Back</button>
-  <div class="card"><div class="nm" style="font-size:17px;font-weight:800">💬 ${esc(b.buyer_name||'Buyer')} ko WhatsApp</div><div class="mu">${esc(p?p.id+' · '+(p.project||''):'Property not linked')} · ${esc(b.status||'New')}</div>
-  <div class="sec">Kaunsa message?</div><div class="chips" style="flex-wrap:wrap">${WT.filter(w=>!waDC(b)||!['visit','remind','after'].includes(w[0])).map(w=>`<button class="${waK==w[0]?'on':''}" onclick="waK='${w[0]}';waShow()">${w[1]}</button>`).join('')}</div>
+  <div class="card"><div class="nm" style="font-size:17px;font-weight:800">💬 WhatsApp to ${esc(b.buyer_name||'Buyer')}</div><div class="mu">${esc(p?p.id+' · '+(p.project||''):'Property not linked')} · ${esc(b.status||'New')}</div>
+  <div class="sec">Which message?</div><div class="chips" style="flex-wrap:wrap">${WT.filter(w=>!waDC(b)||!['visit','remind','after'].includes(w[0])).map(w=>`<button class="${waK==w[0]?'on':''}" onclick="waK='${w[0]}';waShow()">${w[1]}</button>`).join('')}</div>
   ${warn.map(w=>`<div class="warn">${esc(w)}</div>`).join('')}
   <textarea id="wtx" rows="15" style="margin-top:10px;font-size:13.5px">${esc(t)}</textarea>
   <div class="mu">You can edit anything here before sending.</div>
@@ -1226,7 +1231,7 @@ async function dcSay(){const t=$('#dcsay').value.trim(),b=$('#dcsayb');if(!t)ret
 function dcChatView(){const c=DW.chat,d=c.data,back='<button onclick="DW.chat=null;render()" style="margin-bottom:10px">← Back</button>';if(!d)return back+'<div class="card mu">Loading chat…</div>';
   const own=c.who=='owner'&&PR.find(p=>isDC(p)&&ph10(p.owner_phone)==c.phone),l=(DW.data.links||[]).find(x=>x.buyer_phone==c.phone),nm=c.who=='owner'?(own&&own.owner_name)||'Owner':(l&&l.buyer_name)||'Buyer',can=d.person&&d.person.can_reply;
   return back+`<div class="card"><div class="row"><div class="nm">${esc(nm)} <span class="mu">· ${c.who=='owner'?'Owner':'Buyer'}</span></div><a class="btn cl" href="tel:${c.phone}">📞 ${c.phone}</a></div>
-  <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">${(d.messages||[]).map(m=>`<div style="max-width:86%;align-self:${m.direction=='in'?'flex-start':'flex-end'};background:${m.direction=='in'?'#eef1f6':'#d9f5df'};color:#14202e;border-radius:12px;padding:9px 11px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.body||'')}${(m.buttons||[]).length?`<div style="margin-top:6px;color:#1e3a8a;font-weight:600">${m.buttons.map(x=>'▫ '+esc(x.title)).join('<br>')}</div>`:''}<div style="font-size:11px;color:#5b6675;margin-top:4px">${dtime(m.at)}${m.direction=='out'?' · '+esc(m.status):''}${m.error&&/failed|cancelled/.test(m.status)?' · '+esc(m.error):''}</div></div>`).join('')||'<div class="mu">No messages yet.</div>'}</div>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">${(d.messages||[]).map(m=>`<div style="max-width:86%;align-self:${m.direction=='in'?'flex-start':'flex-end'};background:${m.direction=='in'?'#eef1f6':'#d9f5df'};color:#14202e;border-radius:12px;padding:9px 11px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.body||'')}${(m.buttons||[]).length?`<div style="margin-top:6px;color:var(--pr);font-weight:600">${m.buttons.map(x=>'▫ '+esc(x.title)).join('<br>')}</div>`:''}<div style="font-size:11px;color:#5b6675;margin-top:4px">${dtime(m.at)}${m.direction=='out'?' · '+esc(m.status):''}${m.error&&/failed|cancelled/.test(m.status)?' · '+esc(m.error):''}</div></div>`).join('')||'<div class="mu">No messages yet.</div>'}</div>
   ${can?`<textarea id="dcsay" rows="3" maxlength="4000" placeholder="Write a reply" style="margin-top:12px"></textarea><div class="acts"><button class="p" id="dcsayb" onclick="dcSay()">Send reply</button></div>`:`<div class="warn" style="margin-top:12px">${d.person&&d.person.blocked_at?'This person replied STOP. Do not message them.':'WhatsApp allows a free reply only within 24 hours of their last message. Please call instead.'}</div>`}</div>`}
 async function dcSwitch(on){if(!confirm(on?'Switch ON automatic WhatsApp? New enquiries of live Direct Connect properties will get messages by themselves.':'Switch OFF automatic WhatsApp? Messages stop at once. Replies are still saved.'))return;dcDo('dc_set',{p:{enabled:on}},on?'Automatic is ON':'Automatic is OFF')}
 function dcSaveSet(){const t=$('#dcs_only').value.split(/[\s,]+/).filter(Boolean).map(x=>x.toUpperCase()),bad=t.filter(x=>!P(x));if(bad.length)return toast('Property not found: '+bad.join(', '),1);const cap=+$('#dcs_cap').value;if(!(cap>=0&&cap<=5000))return toast('Daily limit must be 0 to 5000',1);
@@ -1283,7 +1288,7 @@ function bCard(b,rp){
 function bForm(b){
   return `<div class="form"><div class="f2"><div><label>Status</label><select id="bs_st">${BST.map(s=>`<option ${b.status==s?'selected':''}>${s}</option>`).join('')}</select></div><div><label>Next follow-up</label><input id="bs_nf" type="date" value="${esc(b.next_fu||'')}"></div></div>
   <div class="f2"><div><label>Site visit (date-time)</label><input id="bs_va" type="datetime-local" value="${b.visit_at?new Date(new Date(b.visit_at).getTime()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16):''}"></div><div><label>Property</label><select id="bs_p"><option value="">Unassigned</option>${PR.map(p=>`<option value="${esc(p.id)}" ${b.property_id==p.id?'selected':''}>${esc(p.id+' · '+(p.project||''))}</option>`).join('')}</select></div></div>
-  <div><label>Note (kya baat hui)</label><textarea id="bs_note" rows="2" placeholder="e.g. wants weekend visit, budget 90 L"></textarea></div>
+  <div><label>Note (what was discussed)</label><textarea id="bs_note" rows="2" placeholder="e.g. wants weekend visit, budget 90 L"></textarea></div>
   <button class="p" onclick="saveB(${b.id})">💾 Save</button>
   <div class="mu" style="margin-top:6px">Remarks: ${esc(b.remarks||'-')} ${b.listing_id?'· Listing '+esc(b.listing_id):''}</div>
   <div id="hist_${b.id}">${histHtml(b.id)}</div></div>`;
@@ -1434,7 +1439,7 @@ VIEW.mb=()=>{
   <div class="mu" style="margin:6px 0 10px">Select Excel / CSV files of leads from all three portals here, any number at once. The CRM detects the portal itself. For each lead the <b>Listing / Property ID</b> and links it to the right property. Leads already in the CRM will not be added again.</div>
   <input type="file" multiple accept=".xls,.xlsx,.csv" onchange="mbRead(this.files)"></div>`;
   if(!MBP)return h;
-  if(MBP.files&&MBP.files.length)h+=`<div class="card"><b>Chuni hui files</b>${MBP.files.map(f=>`<div class="lr"><span>${esc(f.name)}</span><span class="${f.src?'ok':'wr'}">${f.src?esc(BSRC[f.src].label)+' · '+f.n:'Not recognised'}</span></div>`).join('')}</div>`;
+  if(MBP.files&&MBP.files.length)h+=`<div class="card"><b>Selected files</b>${MBP.files.map(f=>`<div class="lr"><span>${esc(f.name)}</span><span class="${f.src?'ok':'wr'}">${f.src?esc(BSRC[f.src].label)+' · '+f.n:'Not recognised'}</span></div>`).join('')}</div>`;
   const n=MBP.rows.filter(r=>!r.dup),m=n.filter(r=>r.pid),u=n.filter(r=>!r.pid),ids=[...new Map(u.map(r=>[r.src+'|'+r.mbid,r])).values()];
   h+=`<div class="grid"><div class="card stat"><div class="mu">Leads in files</div><b>${MBP.rows.length}</b></div><div class="card stat"><div class="mu">Already in CRM</div><b>${MBP.rows.length-n.length}</b></div><div class="card stat"><div class="mu">New · property found</div><b class="ok">${m.length}</b></div><div class="card stat"><div class="mu">New · property not found</div><b class="${u.length?'wr':''}">${u.length}</b></div></div>`;
   if(ids.length)h+=`<div class="card"><b>Which property does this ID belong to?</b><div class="mu">If it is an old refreshed property, link it there; if it is new, create a new property. The CRM will remember.</div>${ids.map(ex=>{const sg=bSuggest(ex);return `<div class="lr" style="flex-wrap:wrap;gap:6px"><span style="flex:1 1 100%"><b>${esc(ex.mbid)}</b> <span class="mu">· ${esc(BSRC[ex.src].label)}</span><br><span class="mu">${esc([ex.proj,ex.bhk,ex.loc].filter(Boolean).join(' · ')||ex.desc||'')}</span></span>${sg?`<button class="p" style="flex:1 1 100%" onclick="mbMap('${esc(ex.src)}','${esc(ex.mbid)}','${esc(sg.id)}')">🔁 ${esc(sg.id)} · is a refresh listing of ${esc(sg.project||'')}, link it</button>`:''}<select style="flex:1 1 55%" onchange="mbMap('${esc(ex.src)}','${esc(ex.mbid)}',this.value)"><option value="">Link to an old property…</option>${PR.map(p=>`<option value="${esc(p.id)}">${esc(p.id+' · '+(p.project||''))}</option>`).join('')}</select><button style="flex:1 1 35%" onclick="mbNew('${esc(ex.src)}','${esc(ex.mbid)}')">➕ New property</button></div>`}).join('')}</div>`;
@@ -1743,7 +1748,7 @@ sb.auth.getSession().then(({data:{session}})=>session?boot(session.user):showLog
  window.toggleRing=function(){on=!on;try{localStorage.setItem(KEY,on?'1':'0')}catch(e){}if(on)beep();toast(on?'New lead sound ON':'New lead sound OFF');try{closeDrawer()}catch(e){}};
  window.ringState=function(){return on?'ON':'OFF'};
  window.openNewLeads=function(){if(bn)bn.style.display='none';if(/buyers\.html/.test(location.pathname)){go('team')}else if(ME.role=='admin'){location.href='buyers.html'}else{go('buy')}};
- function banner(nw){if(!bn){bn=document.createElement('div');bn.style.cssText='position:fixed;top:10px;left:10px;right:10px;z-index:120;background:#1e3a8a;color:#fff;border-radius:14px;padding:12px 14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;display:none';bn.onclick=window.openNewLeads;document.body.appendChild(bn)}
+ function banner(nw){if(!bn){bn=document.createElement('div');bn.style.cssText='position:fixed;top:10px;left:10px;right:10px;z-index:120;background:var(--pr);color:#fff;border-radius:14px;padding:12px 14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;display:none';bn.onclick=window.openNewLeads;document.body.appendChild(bn)}
   bn.textContent='🔔 New lead'+(nw.length>1?'s ('+nw.length+')':'')+': '+nw.slice(0,2).map(function(x){return x.buyer_name||x.code||'Buyer'}).join(', ')+' · tap to open';bn.style.display='block';clearTimeout(bn._t);bn._t=setTimeout(function(){bn.style.display='none'},12000)}
  async function poll(){
   if(busy||document.hidden)return;if(typeof ME==='undefined'||!ME||!ME.role)return;busy=true;
