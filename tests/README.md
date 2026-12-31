@@ -11,6 +11,7 @@ Setup (one time): `pip install playwright`. You also need Google Chrome at `/usr
    - `VW=360 python3 smoke.py`: same check on a 360 px wide screen. It also flags any sideways overflow.
    - `python3 clickall.py index.html`: taps every button on every tab.
    - `python3 flows.py` and `python3 flows2.py`: test notes history, double tap, delete safety copy, Needs attention links, the drawer and the Back button.
+   - `python3 buyer_delete.py`: tests the admin-only delete on the Buyers page (safety copy first).
    - `python3 backup_test.py`: tests the Full backup files.
    - `node wa_signature_test.mjs`: tests the webhook signature logic.
 

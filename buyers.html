@@ -381,7 +381,7 @@ const rs=n=>{n=+n;if(!n)return '';return n>=1e7?'₹'+(n/1e7).toFixed(2).replace
 const mask=p=>{p=ph10(p);return p?p.slice(0,2)+'xxxxxx'+p.slice(8):''};
 function toast(m,err){const t=$('#toast');t.textContent=m;t.className=err?'err':'';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',err?6000:3200);unbusy()}
 /* Double-tap guard: a save/action button cannot fire twice. It unlocks when the result toast shows, the screen redraws, a confirm is cancelled, or after 8 s. */
-const BUSYRX=/^\s*(save\w*|reqDup|decDup|doTransfer|doTag|doMerge|doImport|doDelete|addLead|xGo|xUndo|nhSave|buySave|dcDone|rSave|payAdd|mbImport|invSave|tAssign)\(/;
+const BUSYRX=/^\s*(save\w*|reqDup|decDup|doTransfer|doTag|doMerge|doImport|doDelete|delB|delOwn|addLead|xGo|xUndo|nhSave|buySave|dcDone|rSave|payAdd|mbImport|invSave|tAssign)\(/;
 function unbusy(b){(b?[b]:document.querySelectorAll('[data-busy]')).forEach(x=>{delete x.dataset.busy;x.classList.remove('busy')})}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('button,a.btn');if(!b)return;if(!BUSYRX.test(b.getAttribute('onclick')||''))return;if(b.dataset.busy){e.stopImmediatePropagation();e.preventDefault();return}b.dataset.busy='1';b.classList.add('busy');setTimeout(()=>unbusy(b),8000)},true);
 {const _cf=window.confirm.bind(window);window.confirm=m=>{const r=_cf(m);if(!r)unbusy();return r}}
@@ -1314,7 +1314,48 @@ function bForm(b){
   <div><label>Note (what was discussed)</label><textarea id="bs_note" rows="2" placeholder="e.g. wants weekend visit, budget 90 L"></textarea></div>
   <button class="p" onclick="saveB(${b.id})">💾 Save</button>
   <div class="mu" style="margin-top:6px">Remarks: ${esc(b.remarks||'-')} ${b.listing_id?'· Listing '+esc(b.listing_id):''}</div>
-  <div id="hist_${b.id}">${histHtml(b.id)}</div></div>`;
+  <div id="hist_${b.id}">${histHtml(b.id)}</div>
+  <button type="button" style="width:100%;margin-top:10px;color:#9b1c1c;border-color:#e8b4b4" onclick="delB(${b.id})">🗑 Delete this lead</button></div>`;
+}
+/* ---------- delete buyer leads (admin only; the database also refuses anyone else) ----------
+   A safety copy (the leads, their history and Direct Connect links) is saved as a file first. If it cannot be made, nothing is deleted. */
+async function saveCopy(name,txt){
+  const blob=new Blob([txt],{type:'application/json'});
+  if(window.EDApp&&EDApp.saveFile){const b64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.onerror=no;fr.readAsDataURL(blob)});const rs=EDApp.saveFile(name,'application/json',b64);if(rs!=='ok')throw new Error(rs||'file not saved');return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
+}
+async function delLeads(ids){
+  if(!ME||ME.role!='admin'){toast('Only admin can delete',1);return 0}
+  try{
+    const get=async(t,c)=>{const r=await sb.from(t).select('*').in(c,ids);if(r.error)throw new Error(t+': '+r.error.message);return r.data||[]};
+    const leads=await get('buyer_leads','id');if(!leads.length){toast('Lead not found (maybe already deleted). Refresh.',1);return 0}
+    const copy={_meta:{type:'deleted buyer leads backup',taken_at:new Date().toISOString(),by:ME.name||''},buyer_leads:leads,buyer_history:await get('buyer_history','buyer_id'),dc_links:await get('dc_links','buyer_id')};
+    await saveCopy('EasyDeals_DeletedBuyers_'+leads.length+'_'+today()+'_'+Date.now()+'.json',JSON.stringify(copy,null,1));
+  }catch(e){toast('Delete stopped: could not save a safety copy first ('+(e.message||e)+')',1);return 0}
+  const {data,error}=await sb.from('buyer_leads').delete().in('id',ids).select('id');
+  if(error){toast(error.message,1);return 0}
+  const s=new Set((data||[]).map(x=>x.id));BL=BL.filter(b=>!s.has(b.id));s.forEach(i=>delete hist[i]);
+  if(!s.size)toast('Could not delete',1);return s.size;
+}
+async function delB(id){
+  const b=BL.find(x=>x.id==id);if(!b)return;
+  if(!confirm('Delete buyer lead '+(b.code||'')+' · '+(b.buyer_name||'Buyer')+' · '+(b.buyer_phone||'no number')+'?'+((b.status||'New')!='New'?'\n\nCAREFUL: status is "'+b.status+'".':'')+'\n\nIts history is deleted too. A safety copy is downloaded first. This cannot be undone in the app.'))return;
+  if(await delLeads([id])){openB=null;toast('Lead deleted ✅ Safety copy downloaded');render()}
+}
+/* Owners sitting in the buyer list: website "Sale" forms, leads marked "Not a buyer", or the owner's own number on the same property. */
+const ownNums=p=>[p.owner_phone,p.owner_phone2].join('/').split(/[\/,;]/).map(ph10).filter(x=>x.length==10);
+function isOwnerLead(b){const p=P(b.property_id),ph=ph10(b.buyer_phone);return /listing intent:\s*sale/i.test(b.requirement||'')||/not a buyer/i.test(b.remarks||'')||!!(p&&ph.length==10&&ownNums(p).includes(ph))}
+function ownBox(){
+  const l=BL.filter(isOwnerLead);if(!l.length)return '';
+  return `<details class="card" id="ownbox"><summary style="font-weight:700;cursor:pointer">🧹 Owners in the buyer list (${l.length})</summary>
+  <div class="mu" style="margin:6px 0">These are owners, not buyers. Untick anyone you want to keep. Leads with work on them (status not New) are not ticked.</div>
+  ${l.map(b=>{const p=P(b.property_id),n=(b.status||'New')=='New';return `<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid #eef0f3;cursor:pointer"><input class="owncb" type="checkbox" value="${b.id}" style="width:22px;height:22px;flex:none" ${n?'checked':''}><span style="min-width:0"><b>${esc(b.buyer_name||'Owner')}</b> <span class="mu">${esc(b.code||'')} · ${esc(b.buyer_phone||'no number')}</span><br><span class="mu">${p?esc(p.id+' · '+(p.project||'')):'No property'} · ${dshort(b.lead_date)}</span>${n?'':' '+pill(b.status)}</span></label>`}).join('')}
+  <button type="button" style="width:100%;margin-top:8px;color:#9b1c1c;border-color:#e8b4b4" onclick="delOwn()">🗑 Delete ticked (safety copy downloads first)</button></details>`;
+}
+async function delOwn(){
+  const ids=[...document.querySelectorAll('.owncb:checked')].map(c=>+c.value);if(!ids.length)return toast('Tick at least one',1);
+  if(!confirm('Delete '+ids.length+' lead(s) from the buyer list?\n\n'+ids.slice(0,20).map(i=>{const b=BL.find(x=>x.id==i)||{};return (b.code||i)+' '+(b.buyer_name||'')}).join('\n')+(ids.length>20?'\n…':'')+'\n\nA safety copy is downloaded first. This cannot be undone in the app.'))return;
+  const n=await delLeads(ids);if(n){openB=null;toast(n+' deleted ✅ Safety copy downloaded');render()}
 }
 const histHtml=id=>hist[id]?(hist[id].length?'<div class="sec">History</div>'+hist[id].map(h=>`<div class="hist"><b>${esc(h.status||'')}</b> <span class="mu">${dtime(h.at)}</span><br>${esc(h.note||'')}</div>`).join(''):'<div class="mu">No history yet.</div>'):'<div class="mu">Loading history…</div>';
 async function loadHist(id){const {data}=await sb.from('buyer_history').select('*').eq('buyer_id',id).order('at',{ascending:false});hist[id]=data||[];const e=$('#hist_'+id);if(e)e.innerHTML=histHtml(id)}
@@ -1706,7 +1747,7 @@ VIEW.access=()=>{
   if(!TA){loadTA();return '<div class="mu">Loading…</div>'}
   return `<div class="sec">🔑 Team access</div><div class="mu" style="margin:0 2px 10px">Tick a name to show the Properties page in their CRM menu (owner call, WhatsApp reports, Send leads). They cannot edit, delete, invoice or download backups.</div>`+
   (EMP.map(e=>`<label class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer"><div><b>${esc(e.name||'Employee')}</b><div class="mu">${esc(e.role=='fe'?'Field Exec':'Telecaller')}</div></div><span style="display:flex;align-items:center;gap:8px"><span class="mu">Properties</span><input type="checkbox" style="width:24px;height:24px" ${TA[e.id]?'checked':''} onchange="setAccess('${e.id}',this.checked)"></span></label>`).join('')||'<div class="empty"><b>No employees found</b></div>')};
-VIEW.un=()=>{const rp=repeats(),l=BL.filter(b=>!b.property_id);return `<div class="sec">❓ Unassigned leads (${l.length})</div><div class="mu" style="margin:0 2px 10px">Open lead → Select property → Save.</div>`+unGroups()+(l.map(b=>bCard(b,rp)).join('')||'<div class="empty"><div class="ei">✅</div><b>All leads are linked to a property</b></div>')};
+VIEW.un=()=>{const rp=repeats(),l=BL.filter(b=>!b.property_id);return `<div class="sec">❓ Unassigned leads (${l.length})</div><div class="mu" style="margin:0 2px 10px">Open lead → Select property → Save.</div>`+ownBox()+unGroups()+(l.map(b=>bCard(b,rp)).join('')||'<div class="empty"><div class="ei">✅</div><b>All leads are linked to a property</b></div>')};
 
 /* ---------- deal closed owners ---------- */
 VIEW.deal=()=>{
