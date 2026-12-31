@@ -123,6 +123,7 @@ create table if not exists public.dc_templates (
 
 alter table public.dc_settings add column if not exists auto_replies boolean not null default false; -- answers people who write to us on their own (buyers of any property, sellers)
 alter table public.dc_settings add column if not exists portal_replies_at timestamptz;                  -- null = off; otherwise new portal buyers of the other (not Direct Connect) properties get the details from this time on
+alter table public.dc_settings add column if not exists rent_replies_at timestamptz;                    -- the same for rent properties
 alter table public.dc_people add column if not exists name text;                                        -- the name shown on their WhatsApp
 
 do $$ declare t text; begin
@@ -169,6 +170,10 @@ E'Hello {{1}},\n\nThis is about the enquiry from {{2}}, shared with you on {{3}}
 ('ed_enquiry_details_v1','UTILITY',
 E'Hello {{1}},\n\nThank you for your enquiry dated {{2}}. Here are the details of the property you asked about:\n\n🏡 {{3}} – {{4}}\n📍 Location: {{5}}\n💰 Expected Price: {{6}}\n📐 Area: {{7}} sq. ft.\n\nTo visit the property or speak with our team, please use the buttons below.\n\nTeam Easy Deals\nReply STOP to opt out.',
 '["Rahul","1 Jan 2027","2 BHK","Sample Heights","Baner","₹85 Lakh","780"]',
+'[{"act":"visit","title":"Book a site visit"},{"act":"call","title":"Call me"}]'),
+('ed_rent_details_v1','UTILITY',
+E'Hello {{1}},\n\nThank you for your enquiry dated {{2}}. Here are the details of the rental property you asked about:\n\n🏡 {{3}} – {{4}}\n📍 Location: {{5}}\n💰 Monthly Rent: {{6}}\n🔐 Security Deposit: {{7}}\n📐 Area: {{8}} sq. ft.\n🛋 Furnishing: {{9}}\n\nTo visit the property or speak with our team, please use the buttons below.\n\nTeam Easy Deals\nReply STOP to opt out.',
+'["Rahul","1 Jan 2027","2 BHK","Sample Heights","Baner","₹25,000","₹75,000","780","Semi Furnished"]',
 '[{"act":"visit","title":"Book a site visit"},{"act":"call","title":"Call me"}]')
 on conflict (name) do nothing;
 
@@ -243,30 +248,41 @@ returns void language sql set search_path = public as $$
   values ('out', p_phone, p_who, p_link, p_prop, p_purpose, p_body, true, p_dedupe, p_even_blocked, p_by) on conflict (dedupe) do nothing $$;
 
 -- ---------- every minute: new portal buyers of the other properties ----------
--- The buyer gets the property details with "Book a site visit" and "Call me". No owner name or number. Off until portal_replies_at is set.
+-- The buyer gets the property details with "Book a site visit" and "Call me". No owner name or number.
+-- Sale and rent each have their own text and their own switch; both are off until their time is set.
+create or replace function public.dc_inr(n numeric) returns text language sql immutable set search_path = '' as $$
+  select '₹' || pg_catalog.regexp_replace(pg_catalog.round(n)::text, '(\d)(?=(\d\d)*\d{3}$)', '\1,', 'g') $$;
+
 create or replace function public.dc_portal() returns int language plpgsql set search_path = public as $$
-declare s dc_settings; r record; t dc_templates; v text[]; b text; i int; n int := 0;
+declare s dc_settings; r record; t dc_templates; v text[]; b text; i int; n int := 0; sale_at timestamptz; rent_at timestamptz;
 begin
   select * into s from dc_settings where id = 1;
-  if s.portal_replies_at is null or not dc_ok('ed_enquiry_details_v1') then return 0; end if;
-  select * into t from dc_templates where name = 'ed_enquiry_details_v1';
+  if dc_ok('ed_enquiry_details_v1') then sale_at := s.portal_replies_at; end if;
+  if dc_ok('ed_rent_details_v1') then rent_at := s.rent_replies_at; end if;
+  if sale_at is null and rent_at is null then return 0; end if;
   for r in
-    select distinct on (dc_p10(bl.buyer_phone), bl.property_id) bl.id, bl.buyer_name, bl.lead_date, dc_p10(bl.buyer_phone) as ph, pr.id as pid, pr.bhk, pr.project, pr.locality, pr.price, coalesce(nullif(pr.carpet,0), nullif(pr.sqft,0)) as area
+    select distinct on (dc_p10(bl.buyer_phone), bl.property_id) bl.id, bl.buyer_name, bl.lead_date, dc_p10(bl.buyer_phone) as ph, k.rent as is_rent,
+      pr.id as pid, pr.bhk, pr.project, pr.locality, pr.price, pr.rent, pr.deposit, pr.furnishing, coalesce(nullif(pr.carpet,0), nullif(pr.sqft,0)) as area
     from buyer_leads bl join properties pr on pr.id = bl.property_id
-    where bl.created_at > greatest(s.portal_replies_at, now() - interval '24 hours') and bl.status = 'New' and bl.source in ('99acres','Magicbricks','Housing.com')
+      cross join lateral (select pr.status ~* 'rent' or coalesce(pr.intent,'') = 'Rent' as rent) k
+    where bl.created_at > greatest(case when k.rent then rent_at else sale_at end, now() - interval '24 hours') and case when k.rent then rent_at else sale_at end is not null
+      and bl.status = 'New' and bl.source in ('99acres','Magicbricks','Housing.com')
       and coalesce(bl.lead_date, dc_today()) >= dc_today() - 1                                   -- not for old leads from an Excel upload
-      and coalesce(pr.plan,'') <> 'Direct Connect' and pr.status ~* '^\s*available' and pr.status !~* 'rent' and coalesce(pr.intent,'') not in ('Rent','Both')
-      and (pr.service_till is null or pr.service_till >= dc_today()) and pr.price >= 100000 and coalesce(nullif(pr.carpet,0), nullif(pr.sqft,0)) > 0
+      and coalesce(pr.plan,'') <> 'Direct Connect' and pr.status ~* '^\s*available' and coalesce(pr.intent,'') <> 'Both'
+      and (pr.service_till is null or pr.service_till >= dc_today()) and coalesce(nullif(pr.carpet,0), nullif(pr.sqft,0)) > 0
+      and case when k.rent then pr.rent >= 1000 and pr.deposit > 0 else pr.price >= 100000 and coalesce(bl.requirement,'') !~* '\m(rent|rental|lease)\M' end
       and dc_p10(bl.buyer_phone) <> '' and dc_p10(bl.buyer_phone) <> dc_p10(pr.owner_phone)
-      and coalesce(bl.remarks,'') !~* '^matched buyer|not a buyer' and coalesce(bl.requirement,'') !~* '^whatsapp:|\m(rent|rental|lease)\M'
+      and coalesce(bl.remarks,'') !~* '^matched buyer|not a buyer' and coalesce(bl.requirement,'') !~* '^whatsapp:'
       and not exists (select 1 from dc_people x where x.phone = dc_p10(bl.buyer_phone) and x.blocked_at is not null)
       and not exists (select 1 from dc_messages m where m.phone = dc_p10(bl.buyer_phone) and m.property_id = bl.property_id and m.purpose in ('portal','details') and m.created_at > now() - interval '30 days')
       and not exists (select 1 from buyer_history h where h.by_id is not null and h.note like '💬 WhatsApp%' and h.at > now() - interval '30 days'
         and h.buyer_id in (select o.id from buyer_leads o where o.property_id = bl.property_id and dc_p10(o.buyer_phone) = dc_p10(bl.buyer_phone)))   -- the team has already written
     order by dc_p10(bl.buyer_phone), bl.property_id, bl.id limit 50
   loop
-    v := array[dc_name(r.buyer_name,'Sir/Madam'), dc_day(coalesce(r.lead_date, dc_today())::timestamp at time zone 'Asia/Kolkata'), dc_clean(r.bhk), dc_clean(r.project,60), dc_clean(r.locality,60), dc_price(r.price), trim_scale(round(r.area))::text];
+    v := array[dc_name(r.buyer_name,'Sir/Madam'), dc_day(coalesce(r.lead_date, dc_today())::timestamp at time zone 'Asia/Kolkata'), dc_clean(r.bhk), dc_clean(r.project,60), dc_clean(r.locality,60)]
+      || case when r.is_rent then array[dc_inr(r.rent), dc_inr(r.deposit), trim_scale(round(r.area))::text, dc_clean(r.furnishing)] else array[dc_price(r.price), trim_scale(round(r.area))::text] end;
     if exists (select 1 from unnest(v) x where coalesce(x,'') in ('','-')) then continue; end if;   -- a detail is missing: the team writes, as before
+    select * into t from dc_templates where name = case when r.is_rent then 'ed_rent_details_v1' else 'ed_enquiry_details_v1' end;
     b := t.body; for i in 1 .. array_length(v,1) loop b := replace(b, '{{'||i||'}}', v[i]); end loop;
     insert into dc_messages (direction, phone, who, property_id, purpose, template, params, buttons, body, dedupe)
     values ('out', r.ph, 'buyer', r.pid, 'portal', t.name, to_jsonb(v), (select jsonb_agg(jsonb_build_object('id','ed:'||(x->>'act')||':'||r.id,'title',x->>'title')) from jsonb_array_elements(t.buttons) x), b, 'portal:'||r.id)
@@ -859,6 +875,7 @@ begin
     allow_marketing = coalesce((p->>'allow_marketing')::boolean, allow_marketing),
     auto_replies = coalesce((p->>'auto_replies')::boolean, auto_replies),
     portal_replies_at = case (p->>'portal_replies')::boolean when true then coalesce(portal_replies_at, now()) when false then null else portal_replies_at end,
+    rent_replies_at = case (p->>'rent_replies')::boolean when true then coalesce(rent_replies_at, now()) when false then null else rent_replies_at end,
     only_props = case when p ? 'only_props' then (select array_agg(x) from jsonb_array_elements_text(p->'only_props') x) else only_props end,
     updated_by = auth.uid(), updated_at = now() where id = 1;
 end $$;

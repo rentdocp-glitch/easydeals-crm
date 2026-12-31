@@ -238,4 +238,16 @@ select buttons->0->>'id' vb from dc_messages where purpose='portal' and phone li
 select pg_temp.ok(pg_temp.say('919750000001','Book a site visit',:'vb')='want_visit','button works');
 select dc_template_status('ed_enquiry_details_v1','APPROVED','MARKETING'); update dc_settings set allow_marketing=false; select pg_temp.pl('PC','ED-901','Late','9750000011'); select dc_tick(); select pg_temp.ok(not exists(select 1 from dc_messages where phone='9750000011'),'if Meta makes it marketing it stops');
 select dc_set('{"portal_replies":false}'); select pg_temp.ok((select portal_replies_at is null from dc_settings),'off again');
+
+-- ---------- rent: its own text and switch ----------
+update dc_templates set status='APPROVED',meta_category=category; update dc_messages set status='cancelled' where status='queued'; update dc_settings set portal_replies_at=null;
+insert into properties(id,status,intent,project,locality,bhk,price,rent,deposit,furnishing,sqft,owner_name,owner_phone) values('ED-911','Available - Rent','Rent','Rent Heights','Baner','2 BHK',null,125000,75000,'Semi Furnished',780,'Secret R','9000000911'),('ED-912','Available - Rent','Rent','No Deposit','Baner','2 BHK',null,25000,null,'Semi Furnished',780,'O','9000000911'),('ED-913','Available - Rent','Rent','No Furn','Baner','2 BHK',null,25000,5000,null,780,'O','9000000911');
+select pg_temp.ok(dc_inr(25000)='₹25,000' and dc_inr(125000)='₹1,25,000' and dc_inr(900)='₹900' and dc_inr(12500000)='₹1,25,00,000','rupees with commas');
+select dc_set('{"rent_replies":true}'); update dc_settings set rent_replies_at=now()-interval '1 second';
+select pg_temp.pl('R1','ED-911','Test Tenant','9760000001','99acres','Wants 2 BHK for rent'),pg_temp.pl('R2','ED-912','X','9760000002'),pg_temp.pl('R3','ED-913','X','9760000003'),pg_temp.pl('R4','ED-901','Sale is off','9760000004'); select dc_tick(); select dc_tick();
+select pg_temp.ok((select array_agg(phone)=array['9760000001'] from dc_messages where purpose='portal' and phone like '976%'),'rent: only with every detail; sale switch stays separate');
+select pg_temp.ok((select template='ed_rent_details_v1' and body like '%rental property%Monthly Rent: ₹1,25,000%Deposit: ₹75,000%780 sq. ft.%Semi Furnished%' and body !~* '\{\{|Secret|9000000911|broker' from dc_messages where purpose='portal' and phone='9760000001'),'rent text');
+select pg_temp.flush(); select buttons->1->>'id' rb from dc_messages where purpose='portal' and phone='9760000001' \gset
+select pg_temp.ok(pg_temp.say('919760000001','Call me',:'rb')='want_call','rent button works');
+select pg_temp.ok((select state from dc_links where buyer_phone='9760000001') is null and not exists(select 1 from dc_messages where phone='9000000911'),'owner is never messaged or shared');
 rollback;
