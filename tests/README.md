@@ -18,4 +18,4 @@ Setup (one time): `pip install playwright`. You also need Google Chrome at `/usr
 
 Paths inside the scripts point to `/home/claude/qa`. Change them if you run the tests somewhere else.
 
-`ui.css` and `ui.js` hold the shared look: colours, spacing, icons and keyboard behaviour for all three pages. `mock.js` uses fictional owners.
+`ui.css` (classes starting with `u-` are Home and Buyers) and `ui.js` hold the shared look: colours, spacing, icons and keyboard behaviour for all three pages. `mock.js` uses fictional owners.

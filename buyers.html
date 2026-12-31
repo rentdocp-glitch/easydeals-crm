@@ -399,7 +399,7 @@ const isOff=p=>isSold(p)||/^(under offer|not available|on hold|rented)/i.test(p.
 
 /* ---------- state ---------- */
 var fRep=false,BLIM=60;let OWN_N=0,CE=[],ME=null,PR=[],BL=[],OW=[],tab=(/^#(props|buyers|fu|deal|rep|team|un|access|mb)$/.test(location.hash)?location.hash.slice(1):'props'),openP=null,openB=null,q='',fSt='',fSrc='',fP='',pShow='active',editP=null,addB=false,hist={},dupOk=false,newFromLead=null;
-if(location.hash=='#buyers-new'){tab='buyers';fSt='New'}
+var fQ='';if(location.hash=='#buyers-new'){tab='buyers';fQ='new'}
 
 /* ---------- login ---------- */
 function showLogin(msg){
@@ -1289,19 +1289,27 @@ VIEW.dc=()=>{
   +S.map(([k,l])=>{const x=by(k);return x.length?`<div class="sec">${l} (${x.length})</div>${x.slice(0,k=='done'||k=='no'||k=='other'?30:100).map(dcHandCard).join('')}`:''}).join('')+(live&&!L.length?'<div class="card mu">No enquiry yet on the live properties.</div>':'')+prf};
 
 /* ---------- buyers ---------- */
+/* Buyer card: name and stage, property, then the one reason to act now. */
+const bVisit=v=>{const d=new Date(v),tm=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});return d.toLocaleDateString('en-CA')==today()?tm:dshort(v)+', '+tm};
+const bVisDay=b=>b.visit_at?new Date(b.visit_at).toLocaleDateString('en-CA'):'';
 function bCard(b,rp){
-  const p=P(b.property_id),ph=ph10(b.buyer_phone),rep=rp[ph+'|'+(b.property_id||'')]>1,o=openB==b.id,late=b.next_fu&&b.next_fu<today()&&PEND.includes(b.status);
-  return `<div class="card lc"><div onclick="openB=${o?'null':b.id};render();${o?'':'loadHist('+b.id+')'}" style="cursor:pointer">
-   <div class="row"><div class="nm">${esc(b.buyer_name||'Buyer')}</div><span class="mu">${esc(b.code||'')}</span></div>
-   <div class="mu">${p?esc(p.id+' · '+(p.project||'')):'<b class="wr">Unassigned</b>'} · ${esc(b.source||'')} · ${dshort(b.lead_date)}</div>
-   <div>${pill(b.status||'New')}${rep?'<span class="pill" style="background:#fde4e4;color:#9b1c1c">Repeat - review</span>':''}${/not a buyer/i.test(b.remarks||'')?'<span class="pill" style="background:#f1e6dc;color:#7a4a1f">Not a buyer</span>':''}${/^Matched buyer/i.test(b.remarks||'')?'<span class="pill" style="background:#ece6fb;color:#4b2fa3">🔗 Matched</span>':'<span class="pill" style="background:#e3f3ea;color:#11683a">Direct</span>'}</div>
-   ${b.next_fu?`<div class="fol ${late?'late':b.next_fu==today()?'tod':''}">🔁 Next follow-up: ${dshort(b.next_fu)}</div>`:''}${b.visit_at?`<div class="fol">📅 Visit: ${dtime(b.visit_at)}</div>`:''}
-   ${b.requirement?`<div class="mu" style="margin-top:4px">${esc(b.requirement)}</div>`:''}</div>
-   <div class="acts">${ph?`<a class="btn cl" href="tel:${ph}">📞 ${ph}</a><button class="btn wi" onclick="event.stopPropagation();waOpen(${b.id})">💬 WhatsApp message</button>`:''}</div>
+  const p=P(b.property_id),ph=ph10(b.buyer_phone),rep=rp[ph+'|'+(b.property_id||'')]>1,o=openB==b.id,st=b.status||'New',pend=PEND.includes(st);
+  const up=pend&&bVisDay(b)>=today(),late=b.next_fu&&pend?Math.round((new Date(today())-new Date(b.next_fu))/864e5):null;
+  const why=[];
+  if(!aOf(b).length&&pend)why.push('<b class="er">No RM yet</b>');
+  if(late>0)why.push(`<b class="er">${late} day${late>1?'s':''} late</b>`);else if(late===0)why.push('<b class="wr">Follow-up today</b>');else if(late!=null)why.push('Follow-up '+dshort(b.next_fu));
+  if(b.visit_at&&!up&&st=='Site Visit Scheduled')why.push(`<b class="er">Visit was ${bVisit(b.visit_at)}, update status</b>`);
+  const tags=(rep?'<span class="pill" style="background:#fde4e4;color:#9b1c1c">Repeat - review</span>':'')+(/not a buyer/i.test(b.remarks||'')?'<span class="pill" style="background:#f1e6dc;color:#7a4a1f">Not a buyer</span>':'')+(/^Matched buyer/i.test(b.remarks||'')?'<span class="pill" style="background:#ece6fb;color:#4b2fa3">🔗 Matched</span>':'');
+  const tog=`openB=${o?'null':b.id};render();${o?'':'loadHist('+b.id+')'}`;
+  return `<div class="card lc u-b"><div onclick="${tog}" style="cursor:pointer">
+   <div class="u-top"><b>${esc(b.buyer_name||'Buyer')}</b>${up?`<span class="pill v">Visit ${bVisit(b.visit_at)}</span>`:pill(st)}</div>
+   <div class="mu">${esc(b.code||'')}${b.code?' · ':''}${p?esc(p.id+' · '+(p.project||'')):'<b class="wr">No property</b>'}${b.source?' · '+esc(b.source):''} · ${dshort(b.lead_date)}</div>
+   ${tags?`<div>${tags}</div>`:''}${why.length?`<div class="u-why">${why.join(' · ')}</div>`:''}${b.requirement?`<div class="u-why">${esc(b.requirement)}</div>`:''}</div>
+   <div class="u-act">${ph?`<a class="btn p" href="tel:${ph}">📞 Call</a><button class="w" onclick="waOpen(${b.id})">💬 WhatsApp</button>`:'<span class="mu er">No number</span>'}<button aria-expanded="${o}" onclick="${tog}">${o?'✖ Close':'✏️ Update'}</button></div>
    ${o?bForm(b):''}</div>`;
 }
 function bForm(b){
-  return `<div class="form"><div class="f2"><div><label>Status</label><select id="bs_st">${BST.map(s=>`<option ${b.status==s?'selected':''}>${s}</option>`).join('')}</select></div><div><label>Next follow-up</label><input id="bs_nf" type="date" value="${esc(b.next_fu||'')}"></div></div>
+  return `<div class="form">${b.buyer_phone?`<div>Mobile: <b>${esc(b.buyer_phone)}</b></div>`:''}<div class="f2"><div><label>Status</label><select id="bs_st">${BST.map(s=>`<option ${b.status==s?'selected':''}>${s}</option>`).join('')}</select></div><div><label>Next follow-up</label><input id="bs_nf" type="date" value="${esc(b.next_fu||'')}"></div></div>
   <div class="f2"><div><label>Site visit (date-time)</label><input id="bs_va" type="datetime-local" value="${b.visit_at?new Date(new Date(b.visit_at).getTime()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16):''}"></div><div><label>Property</label><select id="bs_p"><option value="">Unassigned</option>${PR.map(p=>`<option value="${esc(p.id)}" ${b.property_id==p.id?'selected':''}>${esc(p.id+' · '+(p.project||''))}</option>`).join('')}</select></div></div>
   <div><label>Note (what was discussed)</label><textarea id="bs_note" rows="2" placeholder="e.g. wants weekend visit, budget 90 L"></textarea></div>
   <button class="p" onclick="saveB(${b.id})">💾 Save</button>
@@ -1328,22 +1336,27 @@ function filtB(list){
   if(window.fM)list=list.filter(b=>(/^Matched buyer/i.test(b.remarks||''))==(window.fM=='matched'));if(fSt)list=list.filter(b=>b.status==fSt);if(fSrc)list=list.filter(b=>b.source==fSrc);if(fP)list=list.filter(b=>b.property_id==fP);
   return list;
 }
+const qBuy={new:b=>(b.status||'New')=='New',due:b=>PEND.includes(b.status)&&b.next_fu&&b.next_fu<=today(),visit:b=>PEND.includes(b.status)&&bVisDay(b)>=today(),norm:b=>PEND.includes(b.status||'New')&&!aOf(b).length};
 VIEW.buyers=()=>{
   if(addB)return addBForm();
   const rp=repeats(),rk=b=>ph10(b.buyer_phone)+'|'+(b.property_id||'');
   let list=filtB(BL.slice()).sort((a,b)=>String(b.lead_date).localeCompare(String(a.lead_date))||b.id-a.id);
   const nRep=BL.filter(b=>(rp[rk(b)]||0)>1).length;
+  const cnt=k=>k?list.filter(qBuy[k]).length:list.length,chip=(k,l)=>`<button class="${fQ==k?'on':''}" aria-pressed="${fQ==k}" onclick="fQ='${k}';BLIM=60;render()">${l} ${cnt(k)}</button>`;
+  const chips=chip('','All')+chip('new','New')+chip('due','Due')+chip('visit','Visits')+chip('norm','No RM'),nF=[fSt,fSrc,window.fM,fP].filter(Boolean).length;
+  if(fQ)list=list.filter(qBuy[fQ]);
   if(window.fRep)list=list.filter(b=>(rp[rk(b)]||0)>1).sort((a,b)=>rk(a).localeCompare(rk(b))||a.id-b.id);
   const lim=window.BLIM||60,show=list.slice(0,lim);
   const wqn=wqList().length;
-  return `<div class="chips"><button class="p" onclick="addB=true;render()">➕ New buyer lead</button><button onclick="wqOpen()" style="${wqn?'background:#e7f8ee;border-color:#25a35a;color:#11683a;font-weight:700':''}">📨 WhatsApp to new leads${wqn?' ('+wqn+' pending)':''}</button>${PR.some(dcIsLive)?`<button onclick="dcOpen()">🤝 Direct Connect${dcTodo()?' ('+dcTodo()+')':''}</button>`:''}</div>
-  <input placeholder="Search: name, number, L-ID" value="${esc(q)}" oninput="q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=$('#app input[placeholder^=Search]');if(i){i.focus();i.setSelectionRange(99,99)}},400)">
-  <div class="f2" style="margin:8px 0"><select onchange="fSt=this.value;render()"><option value="">All statuses</option>${BST.map(s=>`<option ${fSt==s?'selected':''}>${s}</option>`).join('')}</select><select onchange="fSrc=this.value;render()"><option value="">All portals</option>${SRC.map(s=>`<option ${fSrc==s?'selected':''}>${s}</option>`).join('')}</select></div>
-  <select onchange="window.fM=this.value;BLIM=60;render()" style="margin-bottom:8px"><option value="">All leads (direct + matched)</option><option value="direct" ${window.fM=='direct'?'selected':''}>Direct enquiries only</option><option value="matched" ${window.fM=='matched'?'selected':''}>Matched buyers only</option></select>
-  <select onchange="fP=this.value;render()" style="margin-bottom:10px"><option value="">All properties</option>${PR.map(p=>`<option value="${esc(p.id)}" ${fP==p.id?'selected':''}>${esc(p.id+' · '+(p.project||''))}</option>`).join('')}</select>
+  const row=(cls,ico,t,sub,click)=>`<button class="u-row" onclick="${click}"><span class="u-ic ${cls}">${ico}</span><span class="u-tx"><b>${t}</b><small>${sub}</small></span><span class="u-go" aria-hidden="true"></span></button>`;
+  const side=row('ok','💬','WhatsApp to new leads',wqn?wqn+' pending':'None pending','wqOpen()')+(PR.some(dcIsLive)?row('','🤝','Direct Connect',dcTodo()?dcTodo()+' to do':'Nothing to do','dcOpen()'):'');
+  return `<div class="u-srch"><input placeholder="Search name, number, L-ID" aria-label="Search" value="${esc(q)}" oninput="q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=$('#app input[placeholder^=Search]');if(i){i.focus();i.setSelectionRange(99,99)}},400)"><button aria-label="Filters${nF?', '+nF+' on':''}" aria-expanded="${!!window.fOpen}" onclick="fOpen=!window.fOpen;render()">⚙️${nF?`<i class="u-dot">${nF}</i>`:''}</button><button class="p" aria-label="New buyer lead" onclick="addB=true;render()">➕</button></div>
+  ${window.fOpen?`<div class="card u-flt"><div class="f2"><select aria-label="Status" onchange="fSt=this.value;render()"><option value="">All statuses</option>${BST.map(s=>`<option ${fSt==s?'selected':''}>${s}</option>`).join('')}</select><select aria-label="Portal" onchange="fSrc=this.value;render()"><option value="">All portals</option>${SRC.map(s=>`<option ${fSrc==s?'selected':''}>${s}</option>`).join('')}</select></div><select aria-label="Lead type" onchange="window.fM=this.value;BLIM=60;render()"><option value="">All leads (direct + matched)</option><option value="direct" ${window.fM=='direct'?'selected':''}>Direct enquiries only</option><option value="matched" ${window.fM=='matched'?'selected':''}>Matched buyers only</option></select><select aria-label="Property" onchange="fP=this.value;render()"><option value="">All properties</option>${PR.map(p=>`<option value="${esc(p.id)}" ${fP==p.id?'selected':''}>${esc(p.id+' · '+(p.project||''))}</option>`).join('')}</select></div>`:''}
+  <div class="u-chips">${chips}</div>
+  <div class="u-list">${side}</div>
   ${nRep?`<div class="chips"><button class="${window.fRep?'on':''}" onclick="fRep=!window.fRep;BLIM=60;render()">🔁 Repeat entries (same number + same property): ${nRep}${window.fRep?' ✕':''}</button></div>`:''}
   ${window.fRep?'<div class="warn">These entries share a phone number and property. Nothing is deleted automatically. Review each group and mark the extra one "Not Interested" or tell admin to merge.</div>':''}
-  <div class="mu" style="margin:0 2px 8px">${list.length} leads${list.length>show.length?' · showing '+show.length:''}</div>
+  <div class="mu" style="margin:0 2px 8px">${list.length} leads${list.length>show.length?' · showing '+show.length:''}${nF?` · ${nF} filter${nF>1?'s':''} on <button class="u-lnk" onclick="fSt=fSrc=fP=window.fM='';render()">Clear</button>`:''}</div>
   ${show.map(b=>bCard(b,rp)).join('')||'<div class="empty"><div class="ei">🧑</div><b>No leads found</b></div>'}
   ${list.length>show.length?`<button class="p" style="width:100%;min-height:46px;margin:6px 0 14px" onclick="BLIM=(window.BLIM||60)+60;render()">Load ${Math.min(60,list.length-show.length)} more · showing ${show.length} of ${list.length}</button>`:''}`;
 };

@@ -453,9 +453,9 @@ async function render(){
   updateBell();
   const rid=++RID,busy=openId||noteId||showAdd;
   const ck=[ME.role,MODE,tab,DR.id,DR.day,q,cDate,fZn,fLoc,fBhk,fSt,msOpen,RANGE,repTab,viewSt,(typeof ST_SUB=='string'?ST_SUB+ST_LIM:''),mDate,showF,CMP,JSON.stringify(GX)].join('|');
-  const bn=tab==list[0][0]?'<img class="hbn" src="assets/home-banner.jpg" width="1080" height="480" alt="">':'';
+  const bn=tab==list[0][0]?homeBan():'';
   if(!busy&&VC[ck])$('#app').innerHTML=VC[ck];else if(!busy)$('#app').innerHTML=bn+skel(3);
-  const dbp=(ME.role=='telecaller'&&tab!='deal'&&MODE!='rm')?dealBanner().catch(()=>''):Promise.resolve('');
+  const dbp=(ME.role=='telecaller'&&tab!='deal'&&tab!='rep'&&MODE!='rm')?dealBanner().catch(()=>''):Promise.resolve('');
   let h;
   try{h=await VIEW[ME.role+':'+tab]()}catch(e){h=`<div class="errc"><div class="ei">⚠️</div><div><b>Something went wrong</b><div class="mu">${esc(e.message||e)}</div><div class="acts"><button class="p" onclick="render()">⟳ Try again</button></div></div></div>`}
   const nb=await dbp;
@@ -464,6 +464,17 @@ async function render(){
   if(!busy)VC[ck]=bn+nb+h;
 }
 let RID=0;const VC={};
+/* ---------- Home building blocks ---------- */
+const homeBan=()=>{const h=new Date().getHours(),n=(ME.name||'').split(' ')[0];return `<div class="u-ban"><b>${ME.role=='admin'||!n?(h<12?'Good morning':h<17?'Good afternoon':'Good evening'):'Hi '+esc(n)}</b><span>${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short'})}</span></div>`};
+const uHead=(t,sub)=>`<div class="u-h"><h2>${t}</h2>${sub?`<span>${sub}</span>`:''}</div>`;
+const uRow=(cls,ico,n,lab,sub,click)=>`<button class="u-row" onclick="${click}"><span class="u-ic ${cls}">${ico}</span><span class="u-tx"><b>${lab}</b>${sub?`<small>${sub}</small>`:''}</span>${n===''?'':`<span class="u-n">${n}</span>`}<span class="u-go" aria-hidden="true"></span></button>`;
+const uList=a=>`<div class="u-list">${a.join('')}</div>`;
+const uClear=t=>`<div class="u-row"><span class="u-ic ok">✅</span><span class="u-tx"><b>${t}</b></span></div>`;
+const uNums=a=>`<div class="u-nums">${a.map(x=>`<div><b>${x[1]}</b><span>${x[0]}</span></div>`).join('')}</div>`;
+const uSeg=()=>`<div class="u-seg" role="group" aria-label="Period">${[['today','Today'],['7','7 days'],['30','30 days'],['all','All']].map(r=>`<button class="${RANGE==r[0]?'on':''}" aria-pressed="${RANGE==r[0]}" onclick="RANGE='${r[0]}';render()">${r[1]}</button>`).join('')}</div>`;
+/* Folded blocks stay open when the page refreshes itself. */
+const FO={};
+const uFold=(k,t,h)=>`<details class="card fold" ${FO[k]?'open':''} ontoggle="FO.${k}=this.open"><summary><b>${t}</b></summary>${h}</details>`;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('#inst').style.display='inline-block'});
 async function doInstall(){if(!instEv)return;instEv.prompt();await instEv.userChoice;instEv=null;$('#inst').style.display='none'}
 
@@ -686,10 +697,14 @@ function doSearch(){q=$('#sq').value;openId=null;openK=null;if(ME.role=='fe'&&ta
 const getSeen=()=>{try{return JSON.parse(localStorage.getItem('seen_'+ME.id)||'[]')}catch(e){return[]}};
 const setSeen=a=>{try{localStorage.setItem('seen_'+ME.id,JSON.stringify(a))}catch(e){}};
 let DBN={t:0,d:null};
-async function dealBanner(){
+async function dealNew(){
   if(!DBN.d||Date.now()-DBN.t>120000){const r=await sb.from('leads').select('id').eq('tc_id',ME.id).eq('status','deal_closed');DBN={t:Date.now(),d:r.data||[]}}
   const data=DBN.d;
   const seen=getSeen(),n=(data||[]).filter(l=>!seen.includes(l.id)).length;
+  return n;
+}
+async function dealBanner(){
+  const n=await dealNew();
   return n?`<div class="card alert" onclick="go('deal')">🎉 ${n} deal${n>1?'s':''} closed! Tap to view</div>`:'';
 }
 
@@ -1010,7 +1025,7 @@ VIEW['telecaller:lk']=VIEW['fe:lk']=()=>`<div class="card"><b>🔎 Number Lookup
 
 /* ---------- Buyer Leads: only those assigned by admin ---------- */
 const BUY_ST=['New','Contacted','Follow-up','Site Visit Scheduled','Site Visit Done','Not Interested','Deal Closed'];
-let BUYL=[],BUYP={},buyOpen=null,buyF='all',buyProp='';
+let BUYL=[],BUYP={},buyOpen=null,buyF='today',buyProp='';
 const buyToday=()=>new Date().toLocaleDateString('en-CA');
 let MYP=[];
 async function rmLoad(){
@@ -1025,29 +1040,41 @@ async function rmLoad(){
 }
 VIEW['telecaller:buy']=VIEW['fe:buy']=async()=>{
   await rmLoad();
-  const t=buyToday(),isNew=b=>(b.status||'New')=='New',closed=b=>['Not Interested','Deal Closed'].includes(b.status),due=b=>b.next_fu&&b.next_fu<=t&&!closed(b);
-  const vis=b=>b.visit_at&&b.visit_at.slice(0,10)>=t&&!closed(b),today=b=>isNew(b)||due(b)||(b.visit_at&&b.visit_at.slice(0,10)==t);
-  const done=BUYL.filter(b=>b.last_fu==t).length,open=BUYL.filter(b=>!closed(b)).length;
-  let l=BUYL;if(buyProp)l=l.filter(b=>b.property_id==buyProp);
-  if(buyF=='new')l=l.filter(isNew);else if(buyF=='due')l=l.filter(due);else if(buyF=='today')l=l.filter(today);else if(buyF=='visit')l=l.filter(vis);else if(buyF=='won')l=l.filter(b=>b.status=='Deal Closed');
-  const cnt=f=>BUYL.filter(b=>(!buyProp||b.property_id==buyProp)&&f(b)).length;
-  const chip=(k,lab,n)=>`<button class="${buyF==k?'p':''}" style="padding:7px 12px;border-radius:99px;white-space:nowrap" onclick="buyF='${k}';render()">${lab} ${n}</button>`;
+  const t=buyToday(),isNew=b=>(b.status||'New')=='New',closed=rmClosed,due=b=>b.next_fu&&b.next_fu<=t&&!closed(b);
+  const vd=b=>b.visit_at?new Date(b.visit_at).toLocaleDateString('en-CA'):'',vis=b=>vd(b)>=t&&!closed(b),visT=b=>vd(b)==t&&!closed(b),today=b=>isNew(b)||due(b)||visT(b);
+  const base=buyProp?BUYL.filter(b=>b.property_id==buyProp):BUYL,F={today,new:isNew,due,visit:vis,won:b=>b.status=='Deal Closed',all:()=>true};
+  const cnt=k=>base.filter(F[k]).length;
+  const chip=(k,lab)=>`<button class="${buyF==k?'on':''}" aria-pressed="${buyF==k}" onclick="buyF='${k}';render()">${lab} ${cnt(k)}</button>`;
   const props=Object.keys(BUYP).sort((x,y)=>String(x).localeCompare(String(y),undefined,{numeric:true}));
-  return `<div class="card" style="margin-bottom:10px"><b>🤝 Relationship Manager</b> <span class="mu">· buyers assigned to you</span>
-   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><span class="tag">Open ${open}</span><span class="tag">Worked today ${done}</span><span class="tag">Not worked yet ${BUYL.filter(b=>!b.last_fu&&!closed(b)).length}</span></div></div>
-  <div class="rmchips">${chip('today','⚡ Today',cnt(today))}${chip('all','All',cnt(()=>true))}${chip('new','New',cnt(isNew))}${chip('due','Follow-up due',cnt(due))}${chip('visit','📅 Visits',cnt(vis))}${chip('won','✅ Deals',cnt(b=>b.status=='Deal Closed'))}</div>
-  ${props.length>1?`<select onchange="buyProp=this.value;render()" style="margin-bottom:10px"><option value="">All properties</option>${props.map(id=>`<option value="${esc(id)}" ${buyProp==id?'selected':''}>${esc(id+' · '+((BUYP[id]||{}).project||''))} (${BUYL.filter(b=>b.property_id==id).length})</option>`).join('')}</select>`:''}`+
-  (l.map(b=>buyCard(b,due(b))).join('')||'<div class="card"><div class="mu">Nothing here. Leads assigned by admin will appear here.</div></div>');
+  const cards=a=>a.map(b=>buyCard(b)).join(''),grp=(lab,a)=>a.length?uHead(lab,a.length)+cards(a):'';
+  const l=base.filter(F[buyF]||F.all);
+  let body='';
+  if(buyF=='today'){ // one buyer shows once, in the most urgent group
+    const left=new Set(l),take=f=>{const a=[...left].filter(f);a.forEach(b=>left.delete(b));return a},by=k=>(x,y)=>String(x[k]).localeCompare(String(y[k]));
+    body=grp('Site visit today',take(visT).sort(by('visit_at')))+grp('Follow-up late',take(b=>due(b)&&b.next_fu<t).sort(by('next_fu')))+grp('New, not contacted',take(isNew))+grp('Follow-up today',take(()=>true));
+  }else body=cards(l);
+  const done=BUYL.filter(b=>b.last_fu==t).length;
+  return `<div class="u-chips">${chip('today','Today')}${chip('new','New')}${chip('due','Due')}${chip('visit','Visits')}${chip('won','Deals')}${chip('all','All')}</div>
+  ${props.length>1?`<select aria-label="Property" onchange="buyProp=this.value;render()" style="margin-bottom:8px"><option value="">All properties</option>${props.map(id=>`<option value="${esc(id)}" ${buyProp==id?'selected':''}>${esc(id+' · '+((BUYP[id]||{}).project||''))} (${BUYL.filter(b=>b.property_id==id).length})</option>`).join('')}</select>`:''}
+  <div class="mu" style="margin:0 2px 8px">${done} worked today · ${BUYL.filter(b=>!b.last_fu&&!closed(b)).length} not worked yet</div>`+
+  (body||`<div class="card"><div class="mu">${!BUYL.length?'Leads assigned by admin will appear here.':buyF=='today'?'No buyer is waiting for you today.':'No buyer in this list.'}</div>${BUYL.length&&buyF!='all'?`<div class="acts"><button onclick="buyF='all';render()">See all buyers</button></div>`:''}</div>`);
 };
-function buyCard(b,due){
-  const p=BUYP[b.property_id],ph=ph10(b.buyer_phone),o=buyOpen==b.id;
-  return `<div class="card"><div onclick="buyOpen=${o?'null':b.id};render()" style="cursor:pointer">
-   <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(b.buyer_name||'Buyer')}</b><span class="mu">${esc(b.code||'')}</span></div>
-   <div class="mu">${p?esc(p.id+' · '+(p.project||'')+(p.locality?' · '+p.locality:'')):esc(b.property_id||'No property linked')} · ${esc(b.source||'')}</div>
-   <div style="margin-top:4px"><span style="background:#eaf1ff;color:var(--pr);border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600">${esc(b.status||'New')}</span></div>
-   ${b.last_fu?`<div class="mu">✅ Last worked: ${dshort(b.last_fu)}</div>`:'<div class="mu" style="color:#b45309">⚠️ Not worked yet</div>'}${b.next_fu?`<div class="mu" style="${due?'color:#b45309;font-weight:600':''}">🔁 Next follow-up: ${dshort(b.next_fu)}</div>`:''}${b.visit_at?`<div class="mu">📅 Visit: ${new Date(b.visit_at).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:''}
-   ${b.requirement?`<div class="mu" style="margin-top:4px">${esc(b.requirement)}</div>`:''}</div>
-   <div class="acts" style="margin-top:8px">${ph?`<a class="btn" href="tel:${ph}">📞 Call</a><a class="btn" href="javascript:void(0)" onclick="waSheet('buyer',${b.id})">💬 WhatsApp</a>`:'<span class="mu er">No number</span>'}<a class="btn" href="javascript:void(0)" onclick="buyOpen=${o?'null':b.id};render()" style="background:#e8f7ec;color:#14532d;font-weight:700">${o?'✖ Close':'✏️ Update status'}</a></div>
+/* Buyer card: name and stage, property, then the one reason to act now. */
+const buyVisit=v=>{const d=new Date(v),tm=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});return d.toLocaleDateString('en-CA')==buyToday()?tm:dshort(v)+', '+tm};
+function buyCard(b){
+  const p=BUYP[b.property_id],ph=ph10(b.buyer_phone),o=buyOpen==b.id,t=buyToday(),st=b.status||'New',cl=rmClosed(b);
+  const up=b.visit_at&&!cl&&st!='Site Visit Done'&&new Date(b.visit_at).toLocaleDateString('en-CA')>=t;
+  const late=b.next_fu&&!cl?Math.round((new Date(t)-new Date(b.next_fu))/864e5):null;
+  const why=[];
+  if(late>0)why.push(`<b class="er">${late} day${late>1?'s':''} late</b>`);else if(late===0)why.push('<b class="wr">Follow-up today</b>');else if(late!=null)why.push('Follow-up '+dshort(b.next_fu));
+  if(b.visit_at&&!cl&&!up&&st=='Site Visit Scheduled')why.push(`<b class="er">Visit was ${buyVisit(b.visit_at)}, update status</b>`);
+  if(!b.last_fu&&!cl)why.push('Not worked yet');
+  const tog=`buyOpen=${o?'null':b.id};render()`;
+  return `<div class="card u-b"><div onclick="${tog}" style="cursor:pointer">
+   <div class="u-top"><b>${esc(b.buyer_name||'Buyer')}</b><span class="pill ${up?'v':st=='New'?'n':st=='Deal Closed'?'k':''}">${up?'Visit '+buyVisit(b.visit_at):esc(st)}</span></div>
+   <div class="mu">${p?esc([p.project||p.id,p.locality].filter(Boolean).join(', ')):esc(b.property_id||'No property linked')}${b.source?' · '+esc(b.source):''}${b.code?' · '+esc(b.code):''}</div>
+   ${why.length?`<div class="u-why">${why.join(' · ')}</div>`:''}${b.requirement?`<div class="u-why">${esc(b.requirement)}</div>`:''}${b.last_fu?`<div class="mu">Last worked ${dshort(b.last_fu)}</div>`:''}</div>
+   <div class="u-act">${ph?`<a class="btn p" href="tel:${ph}">📞 Call</a><button class="w" onclick="waSheet('buyer',${b.id})">💬 WhatsApp</button>`:'<span class="mu er">No number</span>'}<button aria-expanded="${o}" onclick="${tog}">${o?'✖ Close':'✏️ Update'}</button></div>
    ${o?buyForm(b):''}</div>`;
 }
 function buyForm(b){
@@ -1085,18 +1112,18 @@ VIEW['telecaller:rmh']=VIEW['fe:rmh']=async()=>{
 VIEW['telecaller:rfu']=VIEW['fe:rfu']=async()=>{
   await rmLoad();const t=buyToday();
   const l=BUYL.filter(b=>b.next_fu&&!rmClosed(b)).sort((a,b)=>String(a.next_fu).localeCompare(String(b.next_fu)));
-  const grp=(lab,arr)=>arr.length?`<div class="mu" style="margin:10px 4px 4px;font-weight:700">${lab} · ${arr.length}</div>`+arr.map(b=>buyCard(b,b.next_fu<=t)).join(''):'';
+  const grp=(lab,arr)=>arr.length?`<div class="mu" style="margin:10px 4px 4px;font-weight:700">${lab} · ${arr.length}</div>`+arr.map(b=>buyCard(b)).join(''):'';
   return rmHead('🔁 Follow-up')+(grp('⚠️ Overdue',l.filter(b=>b.next_fu<t))+grp('📌 Today',l.filter(b=>b.next_fu==t))+grp('🗓 Upcoming',l.filter(b=>b.next_fu>t))||'<div class="card"><div class="mu">No follow-up set. Open a buyer and set Next follow-up.</div></div>');
 };
 VIEW['telecaller:rvis']=VIEW['fe:rvis']=async()=>{
   await rmLoad();const t=buyToday();
   const l=BUYL.filter(b=>b.visit_at&&!rmClosed(b)).sort((a,b)=>String(a.visit_at).localeCompare(String(b.visit_at)));
-  const grp=(lab,arr)=>arr.length?`<div class="mu" style="margin:10px 4px 4px;font-weight:700">${lab} · ${arr.length}</div>`+arr.map(b=>buyCard(b,false)).join(''):'';
+  const grp=(lab,arr)=>arr.length?`<div class="mu" style="margin:10px 4px 4px;font-weight:700">${lab} · ${arr.length}</div>`+arr.map(b=>buyCard(b)).join(''):'';
   return rmHead('📅 Site visits')+(grp('📌 Today',l.filter(b=>b.visit_at.slice(0,10)==t))+grp('🗓 Upcoming',l.filter(b=>b.visit_at.slice(0,10)>t))+grp('⏮ Past (update status)',l.filter(b=>b.visit_at.slice(0,10)<t&&b.status!='Site Visit Done'))||'<div class="card"><div class="mu">No site visit set.</div></div>');
 };
 VIEW['telecaller:rdeal']=VIEW['fe:rdeal']=async()=>{
   await rmLoad();const l=BUYL.filter(b=>b.status=='Deal Closed');
-  return rmHead('✅ Deals closed')+(l.map(b=>buyCard(b,false)).join('')||'<div class="card"><div class="mu">No deal closed yet.</div></div>');
+  return rmHead('✅ Deals closed')+(l.map(b=>buyCard(b)).join('')||'<div class="card"><div class="mu">No deal closed yet.</div></div>');
 };
 VIEW['telecaller:rrep']=VIEW['fe:rrep']=async()=>{
   await rmLoad();const t=buyToday(),d7=new Date(Date.now()-6*864e5).toLocaleDateString('en-CA');
@@ -1217,15 +1244,15 @@ async function stCounts(){
   return Promise.all(Object.keys(ST).map(s=>sb.from('leads').select('*',{count:'exact',head:true}).eq('status',s).then(r=>[s,r.count||0])));
 }
 VIEW['admin:dash']=async()=>{
-  const [calls,cnt,dco,att,low]=await Promise.all([callsInRange(),stCounts(),dcCard(),attnCard(),lowCard()]);
+  const [rows,cnt,dco,att,low]=await Promise.all([kpi().catch(()=>null),stCounts(),dcCard(),attnCard(),lowCard()]);
   const C=Object.fromEntries(cnt),total=cnt.reduce((a,c)=>a+c[1],0);
-  const talk=calls.reduce((a,c)=>a+(c.duration_sec||0),0);
-  const by={};calls.forEach(c=>{const b=by[c.by_id]=by[c.by_id]||{n:0,t:0,m:0};b.n++;b.t+=c.duration_sec||0;if(isMeet(c))b.m++});
   const stat=(a,b,k)=>`<div class="card stat"${k?` style="cursor:pointer" onclick="viewSt='${k}';ST_SUB='';go('st')"`:''}><span class="mu">${a}</span><b>${b}</b></div>`;
-  return att+low+rangeChips()+dco+`<div class="grid">${stat('Calls',calls.length)}${stat('Talk time',fmt(talk))}${stat('Meetings assigned',calls.filter(isMeet).length)}</div>
-  <div class="grid">${stat('Total leads',total)}${Object.entries(ST).map(([k,v])=>stat(v,C[k],k)).join('')}</div>
-  <div class="card"><b>📲 Incoming call? Enter the number</b><div class="f2" style="grid-template-columns:1fr auto;margin-top:8px"><input id="ln" type="tel" placeholder="Mobile number" onkeydown="if(event.key=='Enter')lookup()"><button class="p" onclick="lookup()">Look up</button></div><div id="lk"></div></div>
-  <div class="card"><b>Telecaller performance</b>${Object.entries(by).map(([id,b])=>lr(`<b>${esc(P[id]?.name||'?')}</b><br><span class="mu">${b.n} calls · ${b.m} meetings</span>`,`${fmt(b.t)}<br><span class="mu">talk time</span>`)).join('')||'<p class="mu">No calls in this period</p>'}</div>`;
+  const one=(r,sub,n,w)=>`<button class="u-row" onclick="openDaily('${esc(r.uid)}')"><span class="u-tx"><b>${esc(r.name||'?')}</b><small>${sub}</small></span><span class="u-end"><b>${n}</b><small>${w}${n==1?'':'s'}</small></span><span class="u-go" aria-hidden="true"></span></button>`;
+  const team=rows&&rows.filter(r=>r.role=='telecaller').sort((a,b)=>b.meet-a.meet||b.calls-a.calls).map(r=>one(r,`${r.calls} calls · ${talkS(r.talk)} talk`,r.meet,'meeting'))
+    .concat(rows.filter(r=>r.role=='fe').sort((a,b)=>b.deal-a.deal||b.att-a.att).map(r=>one(r,`${r.att} attended · ${r.pending} pending${r.overdue?` · <span class="er">${r.overdue} overdue</span>`:''}`,r.deal,'deal')));
+  return att+low+uHead('Team')+uSeg()+(team?team.length?uList(team):'<div class="card mu">No team member yet</div>':'<div class="card mu">Team numbers could not load. Tap refresh.</div>')
+  +uHead('Find a number')+`<div class="card"><div class="f2" style="grid-template-columns:1fr auto"><input id="ln" type="tel" aria-label="Mobile number" placeholder="Who called? Mobile number" onkeydown="if(event.key=='Enter')lookup()"><button class="p" onclick="lookup()">Look up</button></div><div id="lk"></div></div>`
+  +dco+uHead('All leads',String(total))+`<div class="grid">${Object.entries(ST).map(([k,v])=>stat(v,C[k],k)).join('')}</div>`+backupNote();
 };
 /* Admin "Needs attention" panel: live counts straight from the database (no estimates). */
 /* Low enquiries: less than 7 half way or less than 15 at the end of a service month. The database returns all to the admin, only own properties to others. */
@@ -1238,12 +1265,23 @@ async function attnCard(){
     hc(L().eq('status','followup').lt('follow_date',td)),
     hc(L().eq('status','meeting_assigned').eq('meeting_date',td)),
     hc(B().eq('status','New')),hc(B().eq('assignees','{}')),hc(B().is('property_id',null))]);
-  const it=(n,lab,sub,cls,click)=>n==null?'':`<div class="att ${n?cls:''}"${click?` onclick="${click}" role="button" tabindex="0"`:''}><b>${n}</b><span>${lab}</span>${sub?`<small>${sub}</small>`:''}</div>`;
+  const R=[[od,'er','🔁','Overdue follow-ups','Owner leads',"viewSt='followup';ST_SUB='overdue';go('st')"],
+    [bUn,'er','👤','Buyers without RM','Tap to assign',"location.href='buyers.html#team'"],
+    [bNoP,'er','🔗','Buyers without property','Link needed',"location.href='buyers.html#un'"],
+    [unTc,'wr','➕','New leads, no telecaller',newL==null?'Tap to assign':'Of '+newL+' new leads',"viewSt='new';ST_SUB='notc';go('st')"],
+    [bNew,'wr','👥','New buyers not contacted','',"location.href='buyers.html#buyers-new'"],
+    [mt,'','📅','Meetings today','',"viewSt='meeting_assigned';ST_SUB='today';go('st')"]];
+  const ok=R.filter(x=>x[0]!=null),show=ok.filter(x=>x[0]>0);
+  return uHead('Needs attention','live · '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}))+uList([
+    ...show.map(x=>uRow(x[1],x[2],x[0],x[3],x[4],x[5])),
+    ...(show.length||!ok.length?[]:[uClear('Nothing pending right now')]),
+    ...(ok.length<R.length?['<div class="u-row mu">Some counts could not load. Tap refresh.</div>']:[])]);
+}
+/* Backup reminder: at the end of the admin Home, only when the last backup is a week old or more. */
+function backupNote(){
   let lb=null;try{lb=localStorage.getItem('ed_last_backup')}catch(e){}
-  const bdays=lb?Math.floor((Date.now()-new Date(lb))/864e5):null;
-  const bk=bdays!=null&&bdays<7?'':`<div class="bkr" onclick="fullBackup(this)" role="button" tabindex="0">💾 <b>${bdays==null?'No full backup taken on this phone yet':'Last full backup '+bdays+' days ago'}</b><span>Tap to back up all data now (weekly is recommended)</span></div>`;
-  return bk+`<div class="card attn"><div class="row" style="align-items:center"><b>🎯 Needs attention</b><span class="mu">live · ${new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})}</span></div>
-  <div class="attg">${it(od,'Overdue follow-ups','owner leads','er',"viewSt='followup';ST_SUB='overdue';go('st')")}${it(mt,'Meetings today','assigned','wr',"viewSt='meeting_assigned';ST_SUB='today';go('st')")}${it(unTc,'New leads, no telecaller','of '+(newL==null?'?':newL)+' new','wr',"viewSt='new';ST_SUB='notc';go('st')")}${it(bNew,'Buyers still New','not contacted','wr',"location.href='buyers.html#buyers-new'")}${it(bUn,'Buyers unassigned','no RM','er',"location.href='buyers.html#team'")}${it(bNoP,'Buyers without property','link needed','er',"location.href='buyers.html#un'")}</div></div>`;
+  const d=lb?Math.floor((Date.now()-new Date(lb))/864e5):null;
+  return d!=null&&d<7?'':`<div class="bkr" onclick="fullBackup(this)" role="button" tabindex="0">💾 <b>${d==null?'No full backup taken on this phone yet':'Last full backup '+d+' days ago'}</b><span>Tap to back up all data now (weekly is recommended)</span></div>`;
 }
 async function lookup(){
   const n=ph10($('#ln').value);if(n.length<10){$('#lk').innerHTML='<p class="er">Enter a 10-digit number</p>';return}
@@ -1697,7 +1735,8 @@ const tcCard=(r,rows)=>`<div class="card"><b>${esc(r.name||'?')}</b>${medal(rows
 const feCard=(r,rows)=>`<div class="card"><b>${esc(r.name||'?')}</b>${medal(rows,r,'deal')} <span class="mu">Field Exec</span><div style="margin-top:8px">${feFunnel(r)}</div><div style="margin-top:6px">${feRatios(r)}</div></div>`;
 VIEW['admin:rep']=VIEW['telecaller:rep']=VIEW['fe:rep']=async()=>{
   const xp=ME.role=='telecaller'?sb.from('leads').select('*',{count:'exact',head:true}).eq('tc_id',ME.id).in('status',['followup','callback']).lte('follow_date',isoToday()):ME.role=='fe'?sb.from('leads').select('*',{count:'exact',head:true}).eq('fe_id',ME.id).eq('meeting_date',isoToday()):null;
-  const [rows,xr]=await Promise.all([kpi(),xp||Promise.resolve({})]);
+  const own=ME.role=='telecaller';
+  const [rows,xr,mr,nd]=await Promise.all([kpi(),xp||Promise.resolve({}),own?sb.from('leads').select('*',{count:'exact',head:true}).eq('tc_id',ME.id).eq('status','meeting_assigned').eq('meeting_date',isoToday()):{},own?dealNew().catch(()=>0):0]);
   const tcs=rows.filter(r=>r.role=='telecaller'),fes=rows.filter(r=>r.role=='fe');
   const head=repTabs()+rangeChips()+(ME.role=='admin'?`<button class="p" style="width:100%;margin:0 0 10px" onclick="exportXlsx(this)">⬇️ Download Excel (KPI + all leads)</button>`:'')+rangeNote;
   const T={given:sumF(tcs,'given'),touched:sumF(tcs,'touched'),meet:sumF(tcs,'meet'),att:sumF(tcs,'att'),deal:sumF(tcs,'deal'),calls:sumF(tcs,'calls'),talk:sumF(tcs,'talk'),connected:sumF(tcs,'connected'),owned:sumF(tcs,'owned'),untouched:sumF(tcs,'untouched')};
@@ -1709,22 +1748,25 @@ VIEW['admin:rep']=VIEW['telecaller:rep']=VIEW['fe:rep']=async()=>{
     <div class="card"><b>🔁 Full pipeline</b> <span class="mu">telecaller data → deal</span><div style="margin-top:8px">${tcFunnel(T)}</div><div style="margin-top:6px">${tcRatios(T)}</div></div>
     <div class="card"><b>🚶 Field Exec — team</b><div style="margin-top:8px">${feFunnel(F)}</div><div style="margin-top:6px">${feRatios({...F,ni:sumF(fes,'ni'),fu:sumF(fes,'fu')})}</div></div>`;
   }
-  const PL={today:'Today','7':'Last 7 days','30':'Last 30 days',all:'All time'}[RANGE]||'';
-  const hi=`Hi ${esc((ME.name||'').split(' ')[0])}`;
-  const hero=(items,extra)=>`<div class="hero"><div class="hg">${hi}</div><div class="hs2">${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short'})} · ${PL}</div><div class="hn">${items.map(i=>`<div><b>${i[1]}</b><span>${i[0]}</span></div>`).join('')}</div>${extra||''}</div>`;
-  if(ME.role=='telecaller'){
+  const lk=uList([uRow('','📲','','Incoming call?','Check the number in our data',"go('lk')")]);
+  if(own){
     const m=tcs.find(r=>r.uid==ME.id)||{given:0,touched:0,meet:0,att:0,deal:0,calls:0,talk:0,connected:0,owned:0,untouched:0};
-    const fdue=xr.count;
-    return hero([['Calls',m.calls],['Talk time',talkS(m.talk)],['Meetings fixed',m.meet]],`<button class="hb" onclick="go('call')">📞 Start calling</button>`)+`<div class="card" style="cursor:pointer" onclick="go('lk')">📲 <b>Incoming call?</b> <span class="mu">Check if the number is in our data</span></div>`+(fdue?`<div class="card alert" style="background:#fff6e0;border-color:#f0d9a0" onclick="go('fu')">🔔 ${fdue} call-back${fdue>1?'s':''} due today / overdue · tap to view</div>`:'')+rangeChips()+
-      `<div class="card"><b>🎯 My Funnel</b><div style="margin-top:8px">${tcFunnel(m)}</div><div style="margin-top:6px">${tcRatios(m)}</div></div>`+rangeNote;
+    const l=[];
+    if(xr.count)l.push(uRow('er','🔁',xr.count,'Call-backs due','Today and overdue',"go('fu')"));
+    if(+m.untouched)l.push(uRow('wr','📞',m.untouched,'New data not called yet','Out of '+m.owned+' given to you',"go('call')"));
+    if(mr.count)l.push(uRow('','📅',mr.count,'Meetings today','Fixed by you',"go('meet')"));
+    if(nd)l.push(uRow('ok','🎉',nd,nd==1?'Deal closed':'Deals closed','Not seen yet',"go('deal')"));
+    return uHead('Do this first')+uList(l.length?l:[uClear('No call-backs pending')])+`<button class="p u-big" onclick="go('call')">📞 Start calling</button>`+
+      uHead('My work')+uSeg()+uNums([['Calls',m.calls],['Talk time',talkS(m.talk)],['Meetings fixed',m.meet]])+lk+
+      uFold('tc','My funnel',`<div>${tcFunnel(m)}</div><div style="margin-top:6px">${tcRatios(m)}${rangeNote}</div>`);
   }
   const m=fes.find(r=>r.uid==ME.id)||{meet:0,att:0,deal:0,pending:0,overdue:0,ni:0,fu:0};
-  const td=isoToday();
-  const tdc=xr.count;
-  return hero([['Meetings today',tdc||0],['Pending',m.pending],['Deals',m.deal]],`<button class="hb" onclick="go('today')">📅 Today's meetings</button>`)+
-    `<div class="card" style="cursor:pointer" onclick="go('lk')">📲 <b>Incoming call?</b> <span class="mu">Check if the number is in our data</span></div>`+
-    (m.overdue?`<div class="card alert" style="border-color:var(--er);background:#fef2f2" onclick="go('asg')">⚠️ ${m.overdue} overdue meeting${m.overdue>1?'s':''} · tap to view</div>`:'')+rangeChips()+
-    `<div class="card"><b>🎯 My Meetings</b><div style="margin-top:8px">${feFunnel(m)}</div><div style="margin-top:6px">${feRatios(m)}</div></div>`+rangeNote;
+  const l=[];
+  if(+m.overdue)l.push(uRow('er','⚠️',m.overdue,'Overdue meetings','Update what happened',"go('asg')"));
+  if(xr.count)l.push(uRow('','📅',xr.count,'Meetings today','',"go('today')"));
+  return uHead('Do this first')+uList(l.length?l:[uClear('No meeting today')])+`<button class="p u-big" onclick="go('today')">📅 Today's meetings</button>`+
+    uHead('My work')+uSeg()+uNums([['Attended',m.att],['Pending',m.pending],['Deals',m.deal]])+lk+
+    uFold('fe','My meetings',`<div>${feFunnel(m)}</div><div style="margin-top:6px">${feRatios(m)}${rangeNote}</div>`);
 };
 const talkS=s=>{s=Math.round(+s||0);const m=Math.floor(s/60);return m>=60?Math.floor(m/60)+'h '+(m%60)+'m':m+'m'};
 const isoToday=()=>new Date().toLocaleDateString('en-CA');
