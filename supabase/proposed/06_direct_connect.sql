@@ -121,6 +121,9 @@ create table if not exists public.dc_templates (
   updated_at timestamptz not null default now()
 );
 
+alter table public.dc_settings add column if not exists auto_replies boolean not null default false; -- answers people who write to us on their own (buyers of any property, sellers)
+alter table public.dc_people add column if not exists name text;                                        -- the name shown on their WhatsApp
+
 do $$ declare t text; begin
   foreach t in array array['dc_settings','dc_people','dc_props','dc_links','dc_messages','dc_help','dc_templates'] loop
     execute format('alter table public.%I enable row level security', t);
@@ -466,9 +469,193 @@ begin
   elsif p_act = 'not_sold' then update dc_props set sold_claim_at = null where property_id = p_prop; end if;
 end $$;
 
--- m = {id, from, user_id, type, text, payload, context}
+-- ---------- people who write to us on their own ----------
+-- Everything here is a plain reply inside the 24-hour window, so it needs no template. An owner's number is never in it.
+-- All open messages of one person stay together on one help card, the newest last.
+create or replace function public.dc_ask_help(p_phone text, p_who text, p_link bigint, p_prop text, p_note text) returns void language plpgsql set search_path = public as $$
+begin
+  update dc_help set note = right(coalesce(note||E'\n','')||left(p_note,500), 1500), property_id = coalesce(p_prop, property_id), link_id = coalesce(p_link, link_id), created_at = now()
+    where id = (select max(id) from dc_help where phone = p_phone and reason = 'message' and done_at is null);
+  if not found then perform dc_need_help(p_phone, p_who, p_link, p_prop, 'message', p_note); end if;
+end $$;
+
+-- "Hinjewadi" and "Hinjawadi" become the same word: vowels are dropped from longer words.
+create or replace function public.dc_words(t text) returns text[] language sql immutable set search_path = '' as $$
+  select coalesce(pg_catalog.array_agg(case when pg_catalog.length(w) > 3 then pg_catalog.regexp_replace(w, '[aeiou]', '', 'g') else w end), '{}')
+  from pg_catalog.regexp_split_to_table(pg_catalog.lower(coalesce(t,'')), '[^a-z]+') w
+  where pg_catalog.length(w) > 2 and w not in ('pune','phase','road','link','gaon','near','nagar','phata','chowk','the','and','for','flat','bhk','society') $$;
+create or replace function public.dc_bhk(t text) returns text language sql immutable set search_path = '' as $$
+  select pg_catalog.replace(pg_catalog.lower(m[1]||' '||m[2]), '.0', '') from pg_catalog.regexp_match(coalesce(t,''), '(\d(?:\.\d)?)\s*-?\s*(bhk|rk)\M', 'i') m $$;
+create or replace function public.dc_rupees(t text) returns numeric language sql immutable set search_path = '' as $$
+  select coalesce(
+    (select pg_catalog.replace(m[1],',','')::numeric * case when m[2] ~* '^c' then 1e7 else 1e5 end from pg_catalog.regexp_match(coalesce(t,''), '(\d[\d,]{0,9}(?:\.\d{1,3})?)\s*(crores?|cr|lakhs?|lacs?|l)\M', 'i') m),
+    (select pg_catalog.replace(m[1],',','')::numeric from pg_catalog.regexp_match(coalesce(t,''), '(?:₹|rs\.?|inr)\s*(\d[\d,]{5,13})', 'i') m where pg_catalog.length(pg_catalog.replace(m[1],',','')) between 6 and 10)) $$;
+
+-- Which property is this message about? Only a single sure match counts: null when none fits or when two do.
+create or replace function public.dc_find_prop(p_text text) returns text language plpgsql stable set search_path = public as $$
+declare t text := regexp_replace(coalesce(p_text,''), 'https?://\S+', ' ', 'g'); pr numeric; bh text; code text; ids text[];
+begin
+  code := (regexp_match(t, '\m(ED)[- ]?(\d{3,4})\M', 'i'))[2];
+  pr := dc_rupees(t); bh := dc_bhk(t);
+  select array_agg(p.id) into ids from properties p
+  where p.status ~* '^\s*available' and p.status !~* 'rent' and coalesce(p.intent,'') <> 'Rent' and (p.service_till is null or p.service_till >= dc_today())
+    and case when code is not null then p.id = 'ED-'||code
+        else (bh is null or dc_bhk(p.bhk) = bh) and (pr is null or p.price between pr*0.98 and pr*1.02)
+         and ((bh is not null and pr is not null and dc_words(p.locality) && dc_words(t))
+           or (length(btrim(split_part(p.project,'(',1))) >= 6 and position(lower(btrim(split_part(p.project,'(',1))) in lower(t)) > 0)) end;
+  return case when cardinality(ids) = 1 then ids[1] end;
+end $$;
+
+-- The buyer's lead in the CRM: the one that is there already, or a new one.
+create or replace function public.dc_wa_buyer(p_phone text, p_name text, p_prop text, p_text text) returns bigint language plpgsql set search_path = public as $$
+declare bid bigint; src text := case when p_text ~* 'housing\.com' then 'Housing.com' when p_text ~* '99\s?acres' then '99acres' when p_text ~* 'magic\s?bricks' then 'Magicbricks' else 'WhatsApp' end; c text;
+begin
+  perform pg_advisory_xact_lock(7001);   -- the same lock as the portal leads, because both make the next L- number
+  select id into bid from buyer_leads where dc_p10(buyer_phone) = p_phone and (property_id = p_prop or (p_prop is null and created_at > now() - interval '30 days')) order by id desc limit 1;
+  if bid is null then
+    select 'L-'||lpad((coalesce(max(substring(code from 3)::int),0)+1)::text,4,'0') into c from buyer_leads where code ~ '^L-\d+$';
+    insert into buyer_leads (code, lead_date, property_id, source, listing_id, buyer_name, buyer_phone, requirement, status)
+    values (c, dc_today(), p_prop, src, (select case src when 'Housing.com' then id_housing::text when '99acres' then id_99acres::text when 'Magicbricks' then id_magicbricks::text end from properties where id = p_prop),
+            p_name, p_phone, left('WhatsApp: '||p_text, 400), 'New') returning id into bid;
+  end if;
+  perform dc_note(bid, '📩 Buyer wrote on WhatsApp: '||left(p_text, 300));
+  return bid;
+end $$;
+
+-- A person who wants to sell: a new owner lead for the telecallers. Returns what the admin should know.
+create or replace function public.dc_wa_seller(p_phone text, p_name text, p_text text) returns text language plpgsql set search_path = public as $$
+declare lid bigint; line text := 'WhatsApp '||to_char(now() at time zone 'Asia/Kolkata','DD Mon')||': '||left(p_text,400);
+begin
+  select id into lid from leads where dc_p10(phone) = p_phone or dc_p10(phone2) = p_phone order by id desc limit 1;
+  if lid is not null then
+    update leads set remarks = right(coalesce(nullif(remarks,'')||E'\n','')||line, 2000), bhk = coalesce(nullif(bhk,''), upper(dc_bhk(p_text))), price_l = coalesce(price_l, round(dc_rupees(p_text)/1e5,2)) where id = lid;
+    return 'owner lead #'||lid;
+  end if;
+  insert into leads (name, phone, status, remarks, bhk, price_l) values (coalesce(p_name,'WhatsApp owner'), p_phone, 'new', line, upper(dc_bhk(p_text)), round(dc_rupees(p_text)/1e5,2)) returning id into lid;
+  return case when lid is null then 'not added, this number is of a Deal Closed owner' else 'owner lead #'||lid end;
+exception when others then return 'owner lead not saved: '||sqlerrm; end $$;
+
+create or replace function public.dc_btn(p_phone text, p_buttons jsonb) returns void language sql set search_path = public as $$
+  update dc_messages set buttons = p_buttons where id = (select max(id) from dc_messages where phone = p_phone and direction = 'out' and status = 'queued') $$;
+
+-- Returns null when a person has to answer; dc_receive then does what it always did.
+create or replace function public.dc_general(m jsonb, ph text, mid bigint, l dc_links, lastout dc_messages) returns text language plpgsql set search_path = public as $$
+declare sign text := E'\n\nTeam Easy Deals'; txt text := btrim(coalesce(m->>'text','')); t text := lower(btrim(regexp_replace(txt,'[^[:alnum:]]+',' ','g'))); pay text := coalesce(m->>'payload','');
+  act text; b buyer_leads; p properties; pid text; bid bigint; nm text; said text; ask text; old text; v_fresh boolean; sells boolean;
+begin
+  if not (select auto_replies and enabled from dc_settings where id = 1) then return null; end if;
+  if exists (select 1 from dc_people where phone = ph and blocked_at is not null) then return null; end if;
+  if exists (select 1 from properties where dc_p10(owner_phone) = ph) then return null; end if;     -- our own owner: a person answers
+  select nullif(dc_name(name,''),'') into nm from dc_people where phone = ph;
+
+  -- 1) our own buttons
+  if pay ~ '^ed:(visit|call):\d{1,15}$' then
+    select * into b from buyer_leads where id = split_part(pay,':',3)::bigint and dc_p10(buyer_phone) = ph;
+    if b.id is null then return null; end if;
+    act := split_part(pay,':',2); pid := b.property_id;
+    update dc_messages set property_id = pid where id = mid;
+    perform dc_note(b.id, case act when 'visit' then '📩 Buyer asked for a site visit on WhatsApp' else '📩 Buyer asked for a call on WhatsApp' end);
+    perform dc_ask_help(ph,'buyer',null,pid,case act when 'visit' then '🏠 Wants a SITE VISIT' else '📞 Wants a CALL' end||coalesce(' ('||b.code||')',''));
+    if act = 'visit' then perform dc_reply(ph,'buyer',null,pid,'ask_visit','Thank you. Which day and time would suit you for the visit? Please reply here, and our team will call you to confirm.'||sign);
+    else perform dc_reply(ph,'buyer',null,pid,'ack','Thank you. Our team will call you between 9 AM and 8 PM.'||sign); end if;
+    return 'want_'||act;
+  elsif pay = 'ed:buy' then
+    perform dc_reply(ph,'buyer',null,null,'ask_buy','Please share the area, BHK and budget you are looking for, in one message.'||sign); return 'ask_buy';
+  elsif pay = 'ed:sell' then
+    perform dc_ask_help(ph,'buyer',null,null,'🏷 Wants to SELL: '||dc_wa_seller(ph,nm,'wants to sell a property'));
+    perform dc_reply(ph,'buyer',null,null,'ask_sell','Thank you for contacting Easy Deals. Please share your property’s area, BHK and expected price, in one message.'||sign); return 'ask_sell';
+  elsif pay = 'ed:team' then
+    perform dc_ask_help(ph,'buyer',null,null,'📞 Wants a CALL');
+    perform dc_reply(ph,'buyer',null,null,'ack','Thank you. Our team will call you between 9 AM and 8 PM.'||sign); return 'want_call';
+  end if;
+  if coalesce(m->>'type','text') <> 'text' or txt = '' then return null; end if;
+
+  if t ~ '^(ok|okay|thanks|thank you|thank u|thx|ty|ok thanks|ok thank you|okay thanks|okay thank you)( (sir|madam|ji))?$' and lastout.created_at > now() - interval '24 hours' then return 'thanks'; end if;
+  v_fresh := lastout.created_at > now() - interval '24 hours';
+  pid := dc_find_prop(txt);
+
+  -- 2) the answer to our own question
+  if v_fresh and pid is null and lastout.purpose = 'ask_visit' then
+    select * into b from buyer_leads where property_id = lastout.property_id and dc_p10(buyer_phone) = ph order by id desc limit 1;
+    perform dc_note(b.id,'📩 Site visit time from buyer: '||left(txt,300));
+    perform dc_ask_help(ph,'buyer',null,lastout.property_id,'🕐 Visit time: '||txt);
+    perform dc_reply(ph,'buyer',null,lastout.property_id,'ack','Thank you. Our team will call you to confirm the visit.'||sign); return 'visit_time';
+  elsif v_fresh and lastout.purpose = 'ask_sell' then
+    perform dc_ask_help(ph,'buyer',null,null,'🏷 Selling: '||txt||' ('||dc_wa_seller(ph,nm,txt)||')');
+    perform dc_reply(ph,'buyer',null,null,'ack','Thank you for the details. Our team will call you between 9 AM and 8 PM.'||sign); return 'sell_details';
+  elsif v_fresh and pid is null and lastout.purpose = 'ask_buy' then
+    bid := dc_wa_buyer(ph,nm,null,txt);
+    perform dc_ask_help(ph,'buyer',null,null,'🔎 Looking for: '||txt);
+    perform dc_reply(ph,'buyer',null,null,'ack','Thank you. Our team will check suitable properties and contact you.'||sign); return 'buy_details';
+  end if;
+
+  sells := t ~ '\m(sell|selling|bechna|bechni|bechana|bechne|vikaych|vikaycha|vikaychi|vikayche|vikne)\M' or t ~ '\mlist (my|our)\M' or txt ~ '(बेचना|बेचनी|विकायच|विकणे)';
+  -- rent is a separate business: always a person
+  if t ~ '\m(rent|rental|rented|lease|tenant|kiraya|kiraye|bhade|bhadyane|pg)\M' or txt ~ '(भाड|किराय)' or txt ~* '(/|per)\s*month' then return null; end if;
+
+  -- 3) a buyer asking about one of our properties
+  if pid is null and not sells and t ~ '\m(details?|photos?|pics?|video|price|available|location|info|information|address)\M' then   -- "Can I get details on this?"
+    for old in select body from dc_messages where phone = ph and direction = 'in' and id < mid and created_at > now() - interval '7 days' order by id desc limit 5 loop
+      pid := dc_find_prop(old); exit when pid is not null;
+    end loop;
+  end if;
+  if pid is not null and not sells then
+    select * into p from properties where id = pid;
+    update dc_messages set property_id = pid where id = mid;
+    if exists (select 1 from dc_messages where phone = ph and direction = 'out' and purpose = 'details' and property_id = pid and status not in ('failed','cancelled') and created_at > now() - interval '24 hours') then return null; end if;
+    bid := dc_wa_buyer(ph,nm,pid,txt);
+    if p.plan = 'Direct Connect' then
+      -- the Direct Connect message goes by itself to a new lead of a live property; nothing is promised otherwise
+      if dc_is_live(p) and (select status = 'New' and created_at > now() - interval '24 hours' from buyer_leads where id = bid) and not exists (select 1 from dc_links where property_id = pid and buyer_phone = ph) then
+        perform dc_reply(ph,'buyer',null,pid,'ack','Thank you for your enquiry. We will send you the property details here.'||sign); return 'dc_lead';
+      end if;
+      return null;
+    end if;
+    perform dc_reply(ph,'buyer',null,pid,'details', concat_ws(E'\n',
+      'Thank you for your enquiry. Here are the property details:', '',
+      '🏡 '||concat_ws(' – ', nullif(nullif(dc_clean(p.bhk),''),'-'), nullif(dc_clean(p.project,60),'')),
+      '📍 Location: '||nullif(dc_clean(p.locality,60),''),
+      case when p.price > 0 then '💰 Expected Price: '||dc_price(p.price) end,
+      case when p.carpet > 0 then '📐 Carpet Area: '||trim_scale(round(p.carpet))||' sq. ft.' when p.sqft > 0 then '📐 Area: '||trim_scale(round(p.sqft))||' sq. ft.' end,
+      '🏢 Floor: '||nullif(dc_clean(p.floor_no),'')||' of '||nullif(dc_clean(p.total_floors),''),
+      '🛋 Furnishing: '||nullif(dc_clean(p.furnishing),''),
+      E'\n🎥 Property Tour: '||nullif(btrim(p.tour_url),''),
+      '', 'Would you like to visit the property, or have a call from our team?', '', 'Team Easy Deals'));
+    perform dc_btn(ph, jsonb_build_array(jsonb_build_object('id','ed:visit:'||bid,'title','Book a site visit'), jsonb_build_object('id','ed:call:'||bid,'title','Call me')));
+    perform dc_note(bid,'💬 WhatsApp sent automatically: property details');
+    return 'details';
+  end if;
+
+  -- 4) an owner who wants to sell
+  if sells then
+    said := dc_wa_seller(ph,nm,txt);
+    perform dc_ask_help(ph,'buyer',null,null,'🏷 Wants to SELL: '||txt||' ('||said||')');
+    if dc_bhk(txt) is not null and dc_rupees(txt) is not null then
+      perform dc_reply(ph,'buyer',null,null,'ack','Thank you for contacting Easy Deals. Our team will call you between 9 AM and 8 PM.'||sign);
+    elsif not exists (select 1 from dc_messages where phone = ph and purpose = 'ask_sell' and created_at > now() - interval '24 hours') then
+      perform dc_reply(ph,'buyer',null,null,'ask_sell','Thank you for contacting Easy Deals. Please share your property’s area, BHK and expected price, in one message.'||sign);
+    end if;
+    return 'seller';
+  end if;
+
+  if l.id is not null then return null; end if;   -- a Direct Connect buyer: as before
+  -- 5) a buyer whose property we could not find for sure
+  if dc_bhk(txt) is not null or t ~ '\m(interested in|looking for|want to buy|buy|came across|enquiry|kharidna|ghar chahiye)\M' then
+    perform dc_wa_buyer(ph,nm,null,txt); return null;
+  end if;
+  -- 6) anything else, first time: let them choose. It stays in the help list, so nobody is missed.
+  if not exists (select 1 from dc_messages where phone = ph and direction = 'out' and status <> 'cancelled' and created_at > now() - interval '24 hours') then
+    perform dc_ask_help(ph,'buyer',null,null,txt);
+    perform dc_reply(ph,'buyer',null,null,'menu','Welcome to Easy Deals, a property marketing platform in Pune. How can we help you?'||sign);
+    perform dc_btn(ph,'[{"id":"ed:buy","title":"Buy a property"},{"id":"ed:sell","title":"Sell my property"},{"id":"ed:team","title":"Talk to our team"}]');
+    return 'menu';
+  end if;
+  return null;
+end $$;
+
+-- m = {id, from, user_id, type, text, payload, context, name}
 create or replace function public.dc_receive(m jsonb) returns text language plpgsql security definer set search_path = public as $$
-declare ph text; uid text := nullif(m->>'user_id',''); txt text := coalesce(m->>'text',''); t text; act text; lid bigint; l dc_links; mid bigint; is_owner boolean; props text[]; n int; w text; sign text := E'\n\nTeam Easy Deals'; ctx dc_messages; raw text; yes boolean; no boolean; lastout dc_messages; btn jsonb; p properties;
+declare ph text; uid text := nullif(m->>'user_id',''); txt text := coalesce(m->>'text',''); t text; act text; lid bigint; l dc_links; mid bigint; is_owner boolean; props text[]; n int; w text; sign text := E'\n\nTeam Easy Deals'; ctx dc_messages; raw text; yes boolean; no boolean; lastout dc_messages; btn jsonb; p properties; gen text;
 begin
   if not exists (select 1 from dc_settings where id = 1 and phone_number_id is not null) then return 'not_configured'; end if;
   if coalesce(m->>'id','') = '' then return 'ignored'; end if;
@@ -483,8 +670,8 @@ begin
   if ph is null then perform dc_need_help(null,null,null,null,'unknown_sender',coalesce('+'||nullif(m->>'from','')||': ','')||txt); return 'unknown_sender'; end if;
 
   if uid is not null then update dc_people set wa_user_id = null where wa_user_id = uid and phone <> ph; end if;
-  insert into dc_people (phone, wa_user_id, last_in_at) values (ph, uid, now())
-  on conflict (phone) do update set last_in_at = now(), wa_user_id = coalesce(excluded.wa_user_id, dc_people.wa_user_id);
+  insert into dc_people (phone, wa_user_id, last_in_at, name) values (ph, uid, now(), nullif(dc_clean(m->>'name',40),''))
+  on conflict (phone) do update set last_in_at = now(), name = coalesce(excluded.name, dc_people.name), wa_user_id = coalesce(excluded.wa_user_id, dc_people.wa_user_id);
 
   select coalesce(array_agg(id order by id), '{}') into props from properties where plan = 'Direct Connect' and dc_p10(owner_phone) = ph and details #>> '{dc,live_at}' is not null and status !~* '^\s*sold';
   is_owner := cardinality(props) > 0;
@@ -585,9 +772,15 @@ begin
     perform dc_reply(ph,'owner',l.id,props[1],'reply','Thank you for letting us know. We have stopped new enquiries, and our team will contact you to confirm.'||sign); return 'sold';
   end if;
 
-  -- 3) anything else is for a person to read
-  perform dc_need_help(ph,w,l.id,coalesce(l.property_id, case when w = 'owner' then props[1] end),'message',txt);
-  if not exists (select 1 from dc_messages where phone = ph and direction = 'out' and purpose in ('ack','chat') and created_at > now() - interval '24 hours') then
+  -- 3) a general enquiry gets its own answer. A mistake there must never lose the message.
+  if not is_owner then
+    begin gen := dc_general(m, ph, mid, l, lastout); exception when others then raise warning 'dc_general: %', sqlerrm; gen := null; end;
+    if gen is not null then return gen; end if;
+  end if;
+
+  -- 4) anything else is for a person to read
+  perform dc_ask_help(ph,w,l.id,coalesce(l.property_id, case when w = 'owner' then props[1] end),txt);
+  if not exists (select 1 from dc_messages where phone = ph and direction = 'out' and purpose in ('ack','chat','details','menu','ask_visit','ask_sell','ask_buy') and created_at > now() - interval '24 hours') then
     perform dc_reply(ph,w,l.id,l.property_id,'ack','Thank you for your message. Our team will reply to you soon.'||case when w = 'buyer' and l.state = 'sent' then E'\n\nTo connect with the owner of the property you asked about, tap the button below. Your name and number will be shared with the owner.' else '' end||sign);
     if w = 'buyer' and l.state = 'sent' then update dc_messages set buttons = jsonb_build_array(jsonb_build_object('id','dc:connect:'||l.id,'title','Connect with Owner')) where id = (select max(id) from dc_messages where phone = ph and direction = 'out' and purpose = 'ack'); end if;
   end if;
@@ -623,6 +816,7 @@ begin
     daily_cap = coalesce((p->>'daily_cap')::int, daily_cap),
     reminder = coalesce((p->>'reminder')::boolean, reminder),
     allow_marketing = coalesce((p->>'allow_marketing')::boolean, allow_marketing),
+    auto_replies = coalesce((p->>'auto_replies')::boolean, auto_replies),
     only_props = case when p ? 'only_props' then (select array_agg(x) from jsonb_array_elements_text(p->'only_props') x) else only_props end,
     updated_by = auth.uid(), updated_at = now() where id = 1;
 end $$;
@@ -635,7 +829,15 @@ begin
     'templates', (select jsonb_agg(jsonb_build_object('name',name,'status',status,'category',category,'meta_category',meta_category,'note',note) order by name) from dc_templates),
     'props', (select coalesce(jsonb_object_agg(property_id, jsonb_build_object('paused_at',paused_at,'sold_claim_at',sold_claim_at)),'{}') from dc_props),
     'sent_today', (select count(*) from dc_messages where direction='out' and template is not null and sent_at >= (dc_today()::timestamp at time zone 'Asia/Kolkata')),
-    'help', (select coalesce(jsonb_agg(x order by x.created_at desc),'[]') from (select h.*, l.buyer_name, l.buyer_id from dc_help h left join dc_links l on l.id = h.link_id where h.done_at is null order by h.created_at desc limit 200) x),
+    'help', (select coalesce(jsonb_agg(x order by x.created_at desc),'[]') from (select h.*, coalesce(l.buyer_name, pe.name) as buyer_name, l.buyer_id from dc_help h left join dc_links l on l.id = h.link_id left join dc_people pe on pe.phone = h.phone where h.done_at is null order by h.created_at desc limit 200) x),
+    'chats', (select coalesce(jsonb_agg(x order by x.at desc),'[]') from (      -- one row per person: their last message
+        select z.phone, z.who, z.direction, z.status, left(z.body,160) as body, coalesce(z.sent_at, z.created_at) as at, coalesce(pe.name, k.buyer_name, b.buyer_name) as name,
+          exists (select 1 from dc_help h where h.phone = z.phone and h.reason = 'message' and h.done_at is null) as waiting, z.property_id
+        from (select distinct on (phone) * from dc_messages where phone is not null order by phone, id desc) z
+        left join dc_people pe on pe.phone = z.phone
+        left join lateral (select buyer_name from dc_links where buyer_phone = z.phone order by id desc limit 1) k on true
+        left join lateral (select buyer_name from buyer_leads where buyer_phone = z.phone order by id desc limit 1) b on true
+        order by coalesce(z.sent_at, z.created_at) desc limit 300) x),
     'links', (select coalesce(jsonb_agg(x order by x.id desc),'[]') from (select l.*, (select m.status from dc_messages m where m.link_id = l.id and m.purpose = 'first' order by m.id desc limit 1) as first_status from dc_links l order by l.id desc limit 1000) x));
 end $$;
 

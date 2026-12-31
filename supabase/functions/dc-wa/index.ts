@@ -117,7 +117,7 @@ function readMessage(m: Json, contact: Json | undefined): Json | null {
   return {
     id: m.id, from: m.from ?? null, user_id: m.from_user_id ?? contact?.user_id ?? null, type: m.type, context: m.context?.id ?? null,
     text: clean(m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? (media.caption ? `[${m.type}] ${media.caption}` : `[${m.type}]`)),
-    payload: m.button?.payload ?? m.interactive?.button_reply?.id ?? null,
+    payload: m.button?.payload ?? m.interactive?.button_reply?.id ?? null, name: contact?.profile?.name ? clean(String(contact.profile.name)).slice(0, 60) : null,
   };
 }
 

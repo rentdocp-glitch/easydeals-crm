@@ -359,7 +359,7 @@ html{background:var(--bg)}
 </style>
 <link rel="stylesheet" href="ui.css">
 </head><body>
-<header id="hdr" style="display:none"><div class="hl"><button onclick="openDrawer()" aria-label="Menu">☰</button><div><b id="ttl">Properties</b><br><span id="who">Admin · Buyers</span></div></div><div style="display:flex;gap:8px"><button onclick="location.href='./'" aria-label="Main CRM" title="Main CRM">↩</button><button onclick="reload()" aria-label="Refresh" title="Refresh">⟳</button></div></header>
+<header id="hdr" style="display:none"><div class="hl"><button onclick="openDrawer()" aria-label="Menu">☰<span id="wab" class="bd" style="display:none"></span></button><div><b id="ttl">Properties</b><br><span id="who">Admin · Buyers</span></div></div><div style="display:flex;gap:8px"><button onclick="location.href='./'" aria-label="Main CRM" title="Main CRM">↩</button><button onclick="reload()" aria-label="Refresh" title="Refresh">⟳</button></div></header>
 <main id="app"></main>
 <nav id="nav" style="display:none"></nav>
 <div id="ov" onclick="closeDrawer()"></div>
@@ -391,7 +391,7 @@ document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.targ
 const BST=['New','Contacted','Follow-up','Site Visit Scheduled','Site Visit Done','Not Interested','Deal Closed'];
 const BSC={'New':'#e8eefc|#1f4e9c','Contacted':'#eef0f3|#4a5361','Follow-up':'#e3f3ff|#0b5a8a','Site Visit Scheduled':'#e9e2fb|#5b3aa8','Site Visit Done':'#e0f5e6|#1b6b34','Not Interested':'#fde4e4|#9b1c1c','Deal Closed':'#cdeed6|#0f5a28'};
 const PEND=['New','Contacted','Follow-up','Site Visit Scheduled'];
-const SRC=['99acres','Magicbricks','Housing.com','Website','Other'];
+const SRC=['99acres','Magicbricks','Housing.com','Website','WhatsApp','Other'];
 const pill=(s,n)=>{const c=(BSC[s]||'#eef0f3|#4a5361').split('|');return `<span class="pill" style="background:${c[0]};color:${c[1]}">${esc(s)}${n!=null?' '+n:''}</span>`};
 const isSold=p=>/^sold/i.test(p.status||'');
 const isSoldED=p=>/^sold$/i.test((p.status||'').trim());
@@ -460,7 +460,7 @@ const nextCode=()=>{const n=BL.map(b=>+String(b.code||'').replace(/\D/g,'')||0);
 const NAV=[['props','🏢 Properties'],['buyers','🧑‍🤝‍🧑 Buyers'],['fu','🔁 Follow-up'],['deal','✅ Deal Closed'],['rep','📈 Report']];
 function go(t){tab=t;BLIM=60;fRep=false;openP=null;openB=null;q='';editP=null;addB=false;newFromLead=null;dupOk=false;closeDrawer();render();window.scrollTo(0,0)}
 function render(){
-  $('#ttl').textContent=({props:'Properties',buyers:'Buyer leads',fu:'Follow-up',deal:'Deal closed owners',rep:'Report',team:'Assign work',un:'Unassigned leads',access:'Team access',mb:'Bulk upload'})[tab]||'Direct Connect';
+  $('#ttl').textContent=({props:'Properties',buyers:'Buyer leads',fu:'Follow-up',deal:'Deal closed owners',rep:'Report',team:'Assign work',un:'Unassigned leads',access:'Team access',mb:'Bulk upload'})[tab]||(DW.seg=='chats'?'WhatsApp chats':'Direct Connect');
   $('#nav').innerHTML=NAV.map(([id,lab])=>{const i=lab.indexOf(' ');return `<button class="${tab==id?'on':''}" onclick="go('${id}')"><span class="ni">${lab.slice(0,i)}</span><span class="nl">${lab.slice(i+1)}</span></button>`}).join('');
   let h='';
   try{h=(VIEW[tab]||VIEW.props)()}catch(e){console.error(e);h=`<div class="errc"><div class="ei">⚠️</div><div><b>Something went wrong</b><div class="mu">${esc(e.message||e)}</div></div></div>`}
@@ -474,6 +474,7 @@ function openDrawer(){
   <div class="di" onclick="go('buyers')"><span>🧑‍🤝‍🧑 Buyer Leads</span><span class="cnt">${BL.length}</span></div>
   <div class="di" onclick="go('team')"><span>👥 Assign work</span><span class="cnt ${(tPend('buyer')+tPend('prop'))?'hi':''}">${tPend('buyer')+tPend('prop')}</span></div>
   <div class="di" onclick="go('fu')"><span>🔁 Follow-up</span><span class="cnt hi">${fuList().length}</span></div>
+  <div class="di" onclick="chatsOpen()"><span>💬 WhatsApp chats</span><span class="cnt ${window.WA_N?'hi':''}">${window.WA_N||0}</span></div>
   <div class="di" onclick="dcOpen()"><span>🤝 Direct Connect</span><span class="cnt ${dcTodo()?'hi':''}">${dcTodo()}</span></div>
   <div class="di" onclick="go('un')"><span>❓ Unassigned leads</span><span class="cnt ${un?'hi':''}">${un}</span></div>
   <div class="di" onclick="go('deal')"><span>✅ Deal Closed owners</span><span class="cnt">${OW.length}</span></div>
@@ -1150,7 +1151,8 @@ function owShow(){
 /* ---------- Direct Connect: buyer and owner on WhatsApp (admin) ----------
    By hand (works today): the admin taps, WhatsApp opens with the text ready, and each step is saved in buyer_history.
    Automatic: used when supabase/proposed/06_direct_connect.sql is installed and switched on. All rules are in the database. */
-let DW={mode:null,data:null,notes:{},seg:'leads',chat:null,at:0},dcTimer=null;
+let DW={mode:null,data:null,notes:{},seg:'leads',chat:null,at:0,cq:'',cw:false},dcTimer=null;
+if(location.hash=='#chats'){tab='dc';DW.seg='chats'}
 const DN={sent:'💬 WhatsApp sent: Property details (Direct Connect)',yes:'🤝 Direct Connect: buyer said yes',buyer:'🤝 Direct Connect: owner number sent to buyer',owner:'🤝 Direct Connect: buyer number sent to owner',no:'🤝 Direct Connect: buyer said no'};
 const dcIsLive=p=>dcMine(p)&&!dcOf(p).paused_at&&/^available/i.test(p.status||'')&&!(p.service_till&&String(p.service_till).slice(0,10)<today());
 const dcMine=p=>isDC(p)&&!!dcOf(p).live_at&&!/rent/i.test(p.status||'')&&p.intent!='Rent';
@@ -1180,6 +1182,7 @@ async function dcLoad(quiet){
   DW.at=Date.now();const f=document.activeElement;if(tab=='dc'&&!(quiet&&f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName)))render();
   clearTimeout(dcTimer);if(tab=='dc'&&DW.mode=='auto')dcTimer=setTimeout(()=>{if(tab=='dc'){if(document.hidden)dcTimer=setTimeout(()=>dcLoad(1),30000);else dcLoad(1)}},20000);
 }
+function chatsOpen(){DW.chat=null;DW.seg='chats';go('dc');dcLoad()}
 function dcOpen(){DW.chat=null;DW.seg='leads';go('dc');dcLoad()}
 const dcNm=(n,f)=>{n=String(n||'').trim();return !n||/^(buyer|unknown|na|n\/a|-)$/i.test(n)?f:n};
 function dcText(k,b){const p=P(b.property_id),n=x=>x!=null&&String(x).trim()!=='',bn=dcNm(b.buyer_name,'Sir/Madam'),on=dcNm(p.owner_name,'Sir/Madam'),home=`${p.bhk||p.ptype||'property'} at ${p.project||p.locality||''}`,sg='\n\nTeam Easy Deals';
@@ -1229,10 +1232,19 @@ async function dcFn(action){const r=await sb.functions.invoke('dc-wa/admin',{bod
 async function dcSay(){const t=$('#dcsay').value.trim(),b=$('#dcsayb');if(!t)return;b.disabled=true;const r=await sb.rpc('dc_say',{p_phone:DW.chat.phone,p_text:t});if(r.error){b.disabled=false;return toast(r.error.message,1)}
   $('#dcsay').value='';$('#dcsay').blur();const f=await dcFn('flush');if(f.error)toast('Saved. It will go within a minute.');await dcLoad()}
 function dcChatView(){const c=DW.chat,d=c.data,back='<button onclick="DW.chat=null;render()" style="margin-bottom:10px">← Back</button>';if(!d)return back+'<div class="card mu">Loading chat…</div>';
-  const own=c.who=='owner'&&PR.find(p=>isDC(p)&&ph10(p.owner_phone)==c.phone),l=(DW.data.links||[]).find(x=>x.buyer_phone==c.phone),nm=c.who=='owner'?(own&&own.owner_name)||'Owner':(l&&l.buyer_name)||'Buyer',can=d.person&&d.person.can_reply;
-  return back+`<div class="card"><div class="row"><div class="nm">${esc(nm)} <span class="mu">· ${c.who=='owner'?'Owner':'Buyer'}</span></div><a class="btn cl" href="tel:${c.phone}">📞 ${c.phone}</a></div>
+  const own=c.who=='owner'&&PR.find(p=>isDC(p)&&ph10(p.owner_phone)==c.phone),l=(DW.data.links||[]).find(x=>x.buyer_phone==c.phone),nm=c.who=='owner'?(own&&own.owner_name)||'Owner':(l&&l.buyer_name)||((DW.data.chats||[]).find(x=>x.phone==c.phone)||{}).name||'Buyer',can=d.person&&d.person.can_reply;
+  const hp=(DW.data.help||[]).find(h=>h.phone==c.phone&&h.reason=='message');
+  return back+(hp?`<div class="card"><b>To do</b><div style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(hp.note||'')}</div><div class="acts"><button class="g" onclick="dcDo('dc_help_done',{p_id:${+hp.id}},'Done ✅')">Done</button></div></div>`:'')+`<div class="card"><div class="row"><div class="nm">${esc(nm)} <span class="mu">· ${c.who=='owner'?'Owner':'Buyer'}</span></div><a class="btn cl" href="tel:${c.phone}">📞 ${c.phone}</a></div>
   <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">${(d.messages||[]).map(m=>`<div style="max-width:86%;align-self:${m.direction=='in'?'flex-start':'flex-end'};background:${m.direction=='in'?'#eef1f6':'#d9f5df'};color:#14202e;border-radius:12px;padding:9px 11px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.body||'')}${(m.buttons||[]).length?`<div style="margin-top:6px;color:var(--pr);font-weight:600">${m.buttons.map(x=>'▫ '+esc(x.title)).join('<br>')}</div>`:''}<div style="font-size:11px;color:#5b6675;margin-top:4px">${dtime(m.at)}${m.direction=='out'?' · '+esc(m.status):''}${m.error&&/failed|cancelled/.test(m.status)?' · '+esc(m.error):''}</div></div>`).join('')||'<div class="mu">No messages yet.</div>'}</div>
-  ${can?`<textarea id="dcsay" rows="3" maxlength="4000" placeholder="Write a reply" style="margin-top:12px"></textarea><div class="acts"><button class="p" id="dcsayb" onclick="dcSay()">Send reply</button></div>`:`<div class="warn" style="margin-top:12px">${d.person&&d.person.blocked_at?'This person replied STOP. Do not message them.':'WhatsApp allows a free reply only within 24 hours of their last message. Please call instead.'}</div>`}</div>`}
+  ${can?`<div class="mu" style="margin-top:12px">Free reply possible for ${Math.max(1,Math.ceil((new Date(d.person.last_in_at).getTime()+858e5-Date.now())/36e5))} more hours</div><textarea id="dcsay" rows="3" maxlength="4000" placeholder="Write a reply" style="margin-top:6px"></textarea><div class="acts"><button class="p" id="dcsayb" onclick="dcSay()">Send reply</button></div>`:`<div class="warn" style="margin-top:12px">${d.person&&d.person.blocked_at?'This person replied STOP. Do not message them.':'WhatsApp allows a free reply only within 24 hours of their last message. Please call instead.'}</div>`}</div>`}
+/* every WhatsApp chat of the official number, one row per person, like the WhatsApp home screen */
+const dcWhen=t=>{const d=new Date(t),k=x=>x.toLocaleDateString('en-CA');return k(d)==k(new Date())?d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):k(d)==k(new Date(Date.now()-864e5))?'Yesterday':d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
+const dcTick=s=>({read:'<span style="color:#1877d2">✓✓</span>',delivered:'✓✓',sent:'✓',queued:'🕓',sending:'🕓'}[s]||'<span class="wr">not sent</span>');
+function dcChatRows(){const C=DW.data.chats||[],q=DW.cq.trim().toLowerCase(),L=C.filter(c=>(!DW.cw||c.waiting)&&(!q||[c.name,c.phone,c.body,c.property_id].join(' ').toLowerCase().includes(q)));
+  return L.map(c=>`<div class="card lc" onclick="dcChatOpen('${esc(c.phone)}','${c.who=='owner'?'owner':'buyer'}')" style="cursor:pointer;padding:12px 14px"><div class="row"><div class="nm">${esc(c.name||'+91 '+c.phone)}</div><span class="mu" style="white-space:nowrap">${dcWhen(c.at)}</span></div>
+  <div class="row" style="gap:8px;margin-top:3px"><div class="mu" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.direction=='out'?dcTick(c.status)+' ':''}${esc(String(c.body||'').replace(/\s+/g,' '))}</div>${c.waiting?'<span class="pill" style="background:#fde4e4;color:#9b1c1c;white-space:nowrap;margin:0">Needs action</span>':''}</div></div>`).join('')||`<div class="card mu" style="text-align:center;padding:26px">${C.length?'No chat found':'No WhatsApp chats yet'}</div>`}
+function dcChatsView(){const w=(DW.data.chats||[]).filter(c=>c.waiting).length,b=(on,l)=>`<button class="${DW.cw==on?'on':''}" onclick="DW.cw=${on};render()">${l}</button>`;
+  return `<input id="dccq" type="search" placeholder="Search name, number or message" value="${esc(DW.cq)}" oninput="DW.cq=this.value;$('#dcrows').innerHTML=dcChatRows()" style="margin-bottom:8px"><div class="chips">${b(false,'All ('+(DW.data.chats||[]).length+')')}${b(true,'Needs action ('+w+')')}</div><div id="dcrows">${dcChatRows()}</div>`}
 async function dcSwitch(on){if(!confirm(on?'Switch ON automatic WhatsApp? New enquiries of live Direct Connect properties will get messages by themselves.':'Switch OFF automatic WhatsApp? Messages stop at once. Replies are still saved.'))return;dcDo('dc_set',{p:{enabled:on}},on?'Automatic is ON':'Automatic is OFF')}
 function dcSaveSet(){const t=$('#dcs_only').value.split(/[\s,]+/).filter(Boolean).map(x=>x.toUpperCase()),bad=t.filter(x=>!P(x));if(bad.length)return toast('Property not found: '+bad.join(', '),1);const cap=+$('#dcs_cap').value;if(!(cap>=0&&cap<=5000))return toast('Daily limit must be 0 to 5000',1);
   dcDo('dc_set',{p:{phone_number_id:$('#dcs_ph').value.trim(),waba_id:$('#dcs_wa').value.trim(),daily_cap:Math.round(cap),only_props:t,allow_marketing:$('#dcs_mk').checked}},'Saved ✅')}
@@ -1247,19 +1259,21 @@ function dcSetView(){const d=DW.data,s=d.settings,T=d.templates||[],okn=T.filter
   return `<div class="card"><div class="row"><b>Automatic WhatsApp</b><span class="pill" style="background:${s.enabled?'#dcf5e4':'#eceff4'};color:${s.enabled?'#14532d':'#475569'}">${s.enabled?'ON':'OFF'}</span></div>
   <div class="mu">${s.phone_number_id?'New number connected ✅':'New number not connected ❌'} · Templates approved ${okn}/${T.length}</div>
   <div class="acts"><button class="${s.enabled?'':'g'}" ${!s.enabled&&(!s.phone_number_id||!s.waba_id||!okn)?'disabled style="opacity:.45"':''} onclick="dcSwitch(${!s.enabled})">${s.enabled?'Switch OFF':'Switch ON'}</button></div></div>
+  ${'auto_replies' in s?`<div class="card"><div class="row"><b>Instant answers</b><span class="pill" style="background:${s.auto_replies?'#dcf5e4':'#eceff4'};color:${s.auto_replies?'#14532d':'#475569'}">${s.auto_replies?'ON':'OFF'}</span></div><div class="mu">When someone writes to us first: a buyer gets the property details, a seller is asked for the property. Both are saved as leads. Owner numbers are never shared here.</div><div class="acts"><button class="${s.auto_replies?'':'g'}" onclick="if(confirm('Switch instant answers ${s.auto_replies?'OFF':'ON'}?'))dcDo('dc_set',{p:{auto_replies:${!s.auto_replies}}},'Saved ✅')">${s.auto_replies?'Switch OFF':'Switch ON'}</button></div></div>`:''}
   <div class="card form"><label>Phone number ID (from Meta)</label><input id="dcs_ph" inputmode="numeric" value="${esc(s.phone_number_id||'')}"><label>WhatsApp Business account ID (from Meta)</label><input id="dcs_wa" inputmode="numeric" value="${esc(s.waba_id||'')}">
   <label>Messages a day (limit)</label><input id="dcs_cap" type="number" value="${+s.daily_cap}"><label>Trial: only these properties (empty = all live)</label><input id="dcs_only" placeholder="ED-101, ED-102" value="${esc((s.only_props||[]).join(', '))}"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="dcs_mk" style="width:auto;min-height:0" ${s.allow_marketing?'checked':''}> If Meta calls a message marketing, still send it (costs more)</label><button class="p" onclick="dcSaveSet()">💾 Save</button><button onclick="dcConnect()">🔗 Connect number</button></div>
   <div class="card"><b>Message templates</b>${T.map(t=>`<div class="lr"><span>${esc(t.name.replace(/^dc_|_v\d+$/g,'').replace(/_/g,' '))}<br><span class="mu">${esc(t.meta_category||t.category)}${t.note?' · '+esc(t.note):''}</span></span><b>${esc(t.status)}</b></div>`).join('')}
   <div class="acts"><button onclick="if(confirm('Send the templates to Meta for approval?'))dcTpl('submit_templates')">Send to Meta</button><button onclick="dcTpl('templates')">⟳ Check status</button></div></div>`}
 VIEW.dc=()=>{
-  const top='<div class="card"><div class="nm" style="font-size:18px;font-weight:800">🤝 Direct Connect</div>';
+  const top='<div class="card"><div class="nm" style="font-size:18px;font-weight:800">'+(DW.seg=='chats'?'💬 WhatsApp chats':'🤝 Direct Connect')+'</div>';
   if(!DW.mode){if(!DW.at){DW.at=1;dcLoad()}return top+'<div class="mu">Loading…</div></div>'}
   if(DW.mode=='err')return top+`<div class="warn">Did not load: ${esc(DW.err)}</div><div class="acts"><button class="p" onclick="dcLoad()">⟳ Try again</button></div></div>`;
   if(DW.chat&&DW.data)return dcChatView();
   const prf='<div class="acts"><button onclick="dcProof()">⬇️ Connected buyers list (proof)</button></div>';
   const auto=DW.mode=='auto',H=auto?DW.data.help||[]:[],seg=(k,l)=>`<button class="${DW.seg==k?'on':''}" onclick="DW.seg='${k}';render()">${l}</button>`,er=DW.err?`<div class="warn">Not refreshed: ${esc(DW.err)}</div>`:'';
-  const bar=DW.data?`<div class="chips" style="margin-top:8px">${seg('leads','Buyers')}${auto?seg('help','Help needed'+(H.length?' ('+H.length+')':'')):''}${seg('set','Settings')}</div>`:'';
+  const bar=DW.data?`<div class="chips" style="margin-top:8px">${seg('chats','💬 Chats')}${seg('leads','Buyers')}${auto?seg('help','Help needed'+(H.length?' ('+H.length+')':'')):''}${seg('set','Settings')}</div>`:'';
   if(DW.seg=='set'&&DW.data)return top+bar+er+'</div>'+dcSetView();
+  if(DW.seg=='chats'&&DW.data)return top+bar+er+'</div>'+dcChatsView();
   if(auto){const s=DW.data.settings,L=DW.data.links||[],pr=Object.entries(DW.data.props||{}).filter(([,x])=>x.paused_at||x.sold_claim_at),c=countBy(L,'state');
     if(DW.seg=='help')return top+bar+er+'</div>'+(H.map(dcHelpCard).join('')||'<div class="card" style="text-align:center;padding:26px"><b>Nothing pending 🎉</b></div>');
     return top+`<div class="mu">Automatic is ON · sent today ${DW.data.sent_today}/${s.daily_cap}</div><div style="margin-top:6px"><b>${L.length}</b> buyers · <b>${c.connected||0}</b> connected · <b>${c.sent||0}</b> waiting</div>${bar}${er}</div>`
@@ -1740,25 +1754,34 @@ sb.auth.getSession().then(({data:{session}})=>session?boot(session.user):showLog
 
 <script>
 (function(){
- var KEY='ring',on=true,seen=null,who=null,ctx=null,busy=false,bn=null;
+ var KEY='ring',on=true,seen=null,who=null,ctx=null,busy=false,bn=null,wa=false,wseen=null;
  try{on=localStorage.getItem(KEY)!='0'}catch(e){}
  function ac(){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();if(ctx.state=='suspended')ctx.resume()}catch(e){}return ctx}
  ['touchstart','click','keydown'].forEach(function(ev){document.addEventListener(ev,function(){if(on)ac()},{passive:true})});
  function beep(){var c=ac();if(!c)return;var t=c.currentTime;for(var i=0;i<3;i++){[880,660].forEach(function(f,j){var o=c.createOscillator(),g=c.createGain(),s=t+i*0.9+j*0.22;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0.0001,s);g.gain.exponentialRampToValueAtTime(0.5,s+0.02);g.gain.exponentialRampToValueAtTime(0.0001,s+0.2);o.connect(g);g.connect(c.destination);o.start(s);o.stop(s+0.22)})}try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}}
  window.toggleRing=function(){on=!on;try{localStorage.setItem(KEY,on?'1':'0')}catch(e){}if(on)beep();toast(on?'New lead sound ON':'New lead sound OFF');try{closeDrawer()}catch(e){}};
  window.ringState=function(){return on?'ON':'OFF'};
- window.openNewLeads=function(){if(bn)bn.style.display='none';if(/buyers\.html/.test(location.pathname)){go('team')}else if(ME.role=='admin'){location.href='buyers.html'}else{go('buy')}};
- function banner(nw){if(!bn){bn=document.createElement('div');bn.style.cssText='position:fixed;top:10px;left:10px;right:10px;z-index:120;background:var(--pr);color:#fff;border-radius:14px;padding:12px 14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;display:none';bn.onclick=window.openNewLeads;document.body.appendChild(bn)}
-  bn.textContent='🔔 New lead'+(nw.length>1?'s ('+nw.length+')':'')+': '+nw.slice(0,2).map(function(x){return x.buyer_name||x.code||'Buyer'}).join(', ')+' · tap to open';bn.style.display='block';clearTimeout(bn._t);bn._t=setTimeout(function(){bn.style.display='none'},12000)}
+ window.openNewLeads=function(){if(bn)bn.style.display='none';if(wa){wa=false;if(typeof chatsOpen=='function')chatsOpen();else location.href='buyers.html#chats';return}if(/buyers\.html/.test(location.pathname)){go('team')}else if(ME.role=='admin'){location.href='buyers.html'}else{go('buy')}};
+ function banner(nw,tx){wa=!!tx;if(!bn){bn=document.createElement('div');bn.style.cssText='position:fixed;top:10px;left:10px;right:10px;z-index:120;background:var(--pr);color:#fff;border-radius:14px;padding:12px 14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;display:none';bn.onclick=window.openNewLeads;document.body.appendChild(bn)}
+  bn.textContent=tx||'🔔 New lead'+(nw.length>1?'s ('+nw.length+')':'')+': '+nw.slice(0,2).map(function(x){return x.buyer_name||x.code||'Buyer'}).join(', ')+' · tap to open';bn.style.display='block';clearTimeout(bn._t);bn._t=setTimeout(function(){bn.style.display='none'},12000)}
+ /* admin only: a WhatsApp message that needs an answer. Red number on the menu button, sound and banner for a new one. */
+ async function waPoll(){
+  if(ME.role!='admin')return;var r=await sb.from('dc_help').select('id,created_at,note').eq('reason','message').is('done_at',null).order('created_at',{ascending:false}).limit(100);if(r.error)return;
+  var d=r.data||[],b=document.getElementById('wab');window.WA_N=d.length;if(b){b.textContent=d.length>99?'99+':d.length;b.style.display=d.length?'block':'none'}
+  var k=d.map(function(x){return x.id+x.created_at});
+  if(wseen&&on){var nw=d.filter(function(x,i){return !wseen.has(k[i])});if(nw.length){beep();banner([],'💬 WhatsApp: '+String(nw[0].note||'New message').split('\n').pop().slice(0,80)+' · tap to open')}}
+  wseen=new Set(k);
+ }
  async function poll(){
   if(busy||document.hidden)return;if(typeof ME==='undefined'||!ME||!ME.role)return;busy=true;
   try{
-   if(who!==ME.id){who=ME.id;seen=null}
+   if(who!==ME.id){who=ME.id;seen=null;wseen=null}
    var q=sb.from('buyer_leads').select('id,buyer_name,code').order('id',{ascending:false}).limit(300);
    q=ME.role=='admin'?q.eq('assignees','{}'):q.contains('assignees',[ME.id]);
    var r=await q;if(r.error)return;var d=r.data||[];
    if(seen){var nw=d.filter(function(x){return !seen.has(x.id)});if(nw.length&&on){beep();banner(nw)}}
    seen=new Set(d.map(function(x){return x.id}));
+   await waPoll();
   }catch(e){}finally{busy=false}
  }
  window.__ringPoll=poll;setInterval(poll,25000);setTimeout(poll,4000);

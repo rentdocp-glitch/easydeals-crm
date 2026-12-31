@@ -335,7 +335,7 @@ html{background:var(--bg)}
 </style>
 <link rel="stylesheet" href="ui.css">
 </head><body>
-<header id="hdr" style="display:none"><div class="hl"><button id="bk" onclick="history.back()" aria-label="Back" style="display:none">←</button><button onclick="openDrawer()" aria-label="Menu">☰</button><div><b id="ttl">EasyDeals CRM</b><br><span id="who"></span></div></div><div style="display:flex;gap:8px"><button id="mdb" onclick="toggleMode()" style="display:none;font-weight:700"></button><button onclick="bellGo()" aria-label="Meetings due" title="Meetings due today or overdue">🔔<span id="bc" class="bd" style="display:none"></span></button><button onclick="refreshNow(this)" aria-label="Refresh">⟳</button></div></header>
+<header id="hdr" style="display:none"><div class="hl"><button id="bk" onclick="history.back()" aria-label="Back" style="display:none">←</button><button onclick="openDrawer()" aria-label="Menu">☰<span id="wab" class="bd" style="display:none"></span></button><div><b id="ttl">EasyDeals CRM</b><br><span id="who"></span></div></div><div style="display:flex;gap:8px"><button id="mdb" onclick="toggleMode()" style="display:none;font-weight:700"></button><button onclick="bellGo()" aria-label="Meetings due" title="Meetings due today or overdue">🔔<span id="bc" class="bd" style="display:none"></span></button><button onclick="refreshNow(this)" aria-label="Refresh">⟳</button></div></header>
 <main id="app"></main>
 <nav id="nav" style="display:none"></nav>
 <div id="ov" onclick="closeDrawer()"></div>
@@ -1794,7 +1794,7 @@ function drawerBody(C){
   if(MODE=='rm'&&ME.role!='admin')return `<div class="di" onclick="toggleMode()" style="background:#eaf1ff"><span>👤 <b>Back to Owner work</b></span><span>›</span></div><div class="ds">Relationship Manager</div>`+list.map(t=>`<div class="di" onclick="go('${t[0]}')"><span>${t[1]}</span></div>`).join('')+`<div class="di" onclick="toggleRing()"><span>🔔 New lead sound</span><span class="cnt ${ringState()=='ON'?'hi':''}">${ringState()}</span></div>`;
   const rmBtn=ME.canRM?`<div class="di" onclick="toggleMode()" style="background:#eaf1ff"><span>🤝 <b>Open RM (buyers)</b> <span class="mu">· Relationship Manager</span></span><span>›</span></div>`:'';
   return `<div class="di" onclick="go('${list[0][0]}')"><span>🏠 Home</span></div>`+rmBtn+
-    (ME.role=='admin'?`<div class="di" onclick="location.href='buyers.html'" style="background:#fff7e6"><span>⭐ <b>Properties & Buyers</b> <span class="mu">· Phase 2 (admin only)</span></span><span>›</span></div>`:'')+(ME.role=='admin'?`<div class="di" onclick="go('rep')"><span>📈 Team Report (KPI)</span></div>`:'')+(ME.role=='admin'?`<div class="di" onclick="exportXlsx(this,true)"><span>⬇️ Download Excel <span class="mu">· KPI + all leads</span></span></div><div class="di" onclick="fullBackup(this)"><span>💾 <b>Full backup</b> <span class="mu">· all data, JSON + Excel</span></span></div>`:'')+
+    (ME.role=='admin'?`<div class="di" onclick="location.href='buyers.html'" style="background:#fff7e6"><span>⭐ <b>Properties & Buyers</b> <span class="mu">· Phase 2 (admin only)</span></span><span>›</span></div>`:'')+(ME.role=='admin'?`<div class="di" onclick="location.href='buyers.html#chats'"><span>💬 WhatsApp chats</span><span class="cnt ${window.WA_N?'hi':''}">${window.WA_N||0}</span></div>`:'')+(ME.role=='admin'?`<div class="di" onclick="go('rep')"><span>📈 Team Report (KPI)</span></div>`:'')+(ME.role=='admin'?`<div class="di" onclick="exportXlsx(this,true)"><span>⬇️ Download Excel <span class="mu">· KPI + all leads</span></span></div><div class="di" onclick="fullBackup(this)"><span>💾 <b>Full backup</b> <span class="mu">· all data, JSON + Excel</span></span></div>`:'')+
     `<div class="di" onclick="toggleQV()"><span>📋 Status Quick View <span class="mu">· ${ME.role=='fe'?'your leads':'whole team'}</span></span><span id="qva">${qvOpen?'▾':'▸'}</span></div>`+
     `<div id="qv" style="display:${qvOpen?'block':'none'};background:#f6f8fb">`+
     QV.map(([k,i])=>`<div class="di" onclick="viewStatus('${k}')"><span>${i} ${ST[k]}</span><span class="cnt ${k=='followup'?'hi':k=='deal_closed'?'gd':''}">${C?C[k]:'…'}</span></div>`).join('')+`</div>`+
@@ -1842,25 +1842,34 @@ sb.auth.getSession().then(({data:{session}})=>session?boot(session.user):showLog
 </script>
 <script>
 (function(){
- var KEY='ring',on=true,seen=null,who=null,ctx=null,busy=false,bn=null;
+ var KEY='ring',on=true,seen=null,who=null,ctx=null,busy=false,bn=null,wa=false,wseen=null;
  try{on=localStorage.getItem(KEY)!='0'}catch(e){}
  function ac(){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();if(ctx.state=='suspended')ctx.resume()}catch(e){}return ctx}
  ['touchstart','click','keydown'].forEach(function(ev){document.addEventListener(ev,function(){if(on)ac()},{passive:true})});
  function beep(){var c=ac();if(!c)return;var t=c.currentTime;for(var i=0;i<3;i++){[880,660].forEach(function(f,j){var o=c.createOscillator(),g=c.createGain(),s=t+i*0.9+j*0.22;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0.0001,s);g.gain.exponentialRampToValueAtTime(0.5,s+0.02);g.gain.exponentialRampToValueAtTime(0.0001,s+0.2);o.connect(g);g.connect(c.destination);o.start(s);o.stop(s+0.22)})}try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}}
  window.toggleRing=function(){on=!on;try{localStorage.setItem(KEY,on?'1':'0')}catch(e){}if(on)beep();toast(on?'New lead sound ON':'New lead sound OFF');try{closeDrawer()}catch(e){}};
  window.ringState=function(){return on?'ON':'OFF'};
- window.openNewLeads=function(){if(bn)bn.style.display='none';if(/buyers\.html/.test(location.pathname)){go('team')}else if(ME.role=='admin'){location.href='buyers.html'}else{go('buy')}};
- function banner(nw){if(!bn){bn=document.createElement('div');bn.style.cssText='position:fixed;top:10px;left:10px;right:10px;z-index:120;background:var(--pr);color:#fff;border-radius:14px;padding:12px 14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;display:none';bn.onclick=window.openNewLeads;document.body.appendChild(bn)}
-  bn.textContent='🔔 New lead'+(nw.length>1?'s ('+nw.length+')':'')+': '+nw.slice(0,2).map(function(x){return x.buyer_name||x.code||'Buyer'}).join(', ')+' · tap to open';bn.style.display='block';clearTimeout(bn._t);bn._t=setTimeout(function(){bn.style.display='none'},12000)}
+ window.openNewLeads=function(){if(bn)bn.style.display='none';if(wa){wa=false;if(typeof chatsOpen=='function')chatsOpen();else location.href='buyers.html#chats';return}if(/buyers\.html/.test(location.pathname)){go('team')}else if(ME.role=='admin'){location.href='buyers.html'}else{go('buy')}};
+ function banner(nw,tx){wa=!!tx;if(!bn){bn=document.createElement('div');bn.style.cssText='position:fixed;top:10px;left:10px;right:10px;z-index:120;background:var(--pr);color:#fff;border-radius:14px;padding:12px 14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:pointer;display:none';bn.onclick=window.openNewLeads;document.body.appendChild(bn)}
+  bn.textContent=tx||'🔔 New lead'+(nw.length>1?'s ('+nw.length+')':'')+': '+nw.slice(0,2).map(function(x){return x.buyer_name||x.code||'Buyer'}).join(', ')+' · tap to open';bn.style.display='block';clearTimeout(bn._t);bn._t=setTimeout(function(){bn.style.display='none'},12000)}
+ /* admin only: a WhatsApp message that needs an answer. Red number on the menu button, sound and banner for a new one. */
+ async function waPoll(){
+  if(ME.role!='admin')return;var r=await sb.from('dc_help').select('id,created_at,note').eq('reason','message').is('done_at',null).order('created_at',{ascending:false}).limit(100);if(r.error)return;
+  var d=r.data||[],b=document.getElementById('wab');window.WA_N=d.length;if(b){b.textContent=d.length>99?'99+':d.length;b.style.display=d.length?'block':'none'}
+  var k=d.map(function(x){return x.id+x.created_at});
+  if(wseen&&on){var nw=d.filter(function(x,i){return !wseen.has(k[i])});if(nw.length){beep();banner([],'💬 WhatsApp: '+String(nw[0].note||'New message').split('\n').pop().slice(0,80)+' · tap to open')}}
+  wseen=new Set(k);
+ }
  async function poll(){
   if(busy||document.hidden)return;if(typeof ME==='undefined'||!ME||!ME.role)return;busy=true;
   try{
-   if(who!==ME.id){who=ME.id;seen=null}
+   if(who!==ME.id){who=ME.id;seen=null;wseen=null}
    var q=sb.from('buyer_leads').select('id,buyer_name,code').order('id',{ascending:false}).limit(300);
    q=ME.role=='admin'?q.eq('assignees','{}'):q.contains('assignees',[ME.id]);
    var r=await q;if(r.error)return;var d=r.data||[];
    if(seen){var nw=d.filter(function(x){return !seen.has(x.id)});if(nw.length&&on){beep();banner(nw)}}
    seen=new Set(d.map(function(x){return x.id}));
+   await waPoll();
   }catch(e){}finally{busy=false}
  }
  window.__ringPoll=poll;setInterval(poll,25000);setTimeout(poll,4000);
