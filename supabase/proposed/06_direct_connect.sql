@@ -122,6 +122,7 @@ create table if not exists public.dc_templates (
 );
 
 alter table public.dc_settings add column if not exists auto_replies boolean not null default false; -- answers people who write to us on their own (buyers of any property, sellers)
+alter table public.dc_settings add column if not exists portal_replies_at timestamptz;                  -- null = off; otherwise new portal buyers of the other (not Direct Connect) properties get the details from this time on
 alter table public.dc_people add column if not exists name text;                                        -- the name shown on their WhatsApp
 
 do $$ declare t text; begin
@@ -164,7 +165,11 @@ E'Hello {{1}},\n\nOn {{2}} you asked for the owner’s contact for the {{3}} at 
 ('dc_owner_check_v1','UTILITY',
 E'Hello {{1}},\n\nThis is about the enquiry from {{2}}, shared with you on {{3}} for your {{4}} at {{5}}. Please select the current status so that we can update your record.\n\nTeam Easy Deals',
 '["Mr. Patil","Rahul","23 Dec 2026","2 BHK","Sample Heights"]',
-'[{"act":"visit","title":"Visit done/planned"},{"act":"talks","title":"In discussion"},{"act":"nomatch","title":"Not a match"}]')
+'[{"act":"visit","title":"Visit done/planned"},{"act":"talks","title":"In discussion"},{"act":"nomatch","title":"Not a match"}]'),
+('ed_enquiry_details_v1','UTILITY',
+E'Hello {{1}},\n\nThank you for your enquiry dated {{2}}. Here are the details of the property you asked about:\n\n🏡 {{3}} – {{4}}\n📍 Location: {{5}}\n💰 Expected Price: {{6}}\n📐 Area: {{7}} sq. ft.\n\nTo visit the property or speak with our team, please use the buttons below.\n\nTeam Easy Deals\nReply STOP to opt out.',
+'["Rahul","1 Jan 2027","2 BHK","Sample Heights","Baner","₹85 Lakh","780"]',
+'[{"act":"visit","title":"Book a site visit"},{"act":"call","title":"Call me"}]')
 on conflict (name) do nothing;
 
 -- ---------- small helpers ----------
@@ -237,9 +242,43 @@ returns void language sql set search_path = public as $$
   insert into dc_messages (direction, phone, who, link_id, property_id, purpose, body, urgent, dedupe, even_blocked, by_id)
   values ('out', p_phone, p_who, p_link, p_prop, p_purpose, p_body, true, p_dedupe, p_even_blocked, p_by) on conflict (dedupe) do nothing $$;
 
+-- ---------- every minute: new portal buyers of the other properties ----------
+-- The buyer gets the property details with "Book a site visit" and "Call me". No owner name or number. Off until portal_replies_at is set.
+create or replace function public.dc_portal() returns int language plpgsql set search_path = public as $$
+declare s dc_settings; r record; t dc_templates; v text[]; b text; i int; n int := 0;
+begin
+  select * into s from dc_settings where id = 1;
+  if s.portal_replies_at is null or not dc_ok('ed_enquiry_details_v1') then return 0; end if;
+  select * into t from dc_templates where name = 'ed_enquiry_details_v1';
+  for r in
+    select distinct on (dc_p10(bl.buyer_phone), bl.property_id) bl.id, bl.buyer_name, bl.lead_date, dc_p10(bl.buyer_phone) as ph, pr.id as pid, pr.bhk, pr.project, pr.locality, pr.price, coalesce(nullif(pr.carpet,0), nullif(pr.sqft,0)) as area
+    from buyer_leads bl join properties pr on pr.id = bl.property_id
+    where bl.created_at > greatest(s.portal_replies_at, now() - interval '24 hours') and bl.status = 'New' and bl.source in ('99acres','Magicbricks','Housing.com')
+      and coalesce(bl.lead_date, dc_today()) >= dc_today() - 1                                   -- not for old leads from an Excel upload
+      and coalesce(pr.plan,'') <> 'Direct Connect' and pr.status ~* '^\s*available' and pr.status !~* 'rent' and coalesce(pr.intent,'') not in ('Rent','Both')
+      and (pr.service_till is null or pr.service_till >= dc_today()) and pr.price >= 100000 and coalesce(nullif(pr.carpet,0), nullif(pr.sqft,0)) > 0
+      and dc_p10(bl.buyer_phone) <> '' and dc_p10(bl.buyer_phone) <> dc_p10(pr.owner_phone)
+      and coalesce(bl.remarks,'') !~* '^matched buyer|not a buyer' and coalesce(bl.requirement,'') !~* '^whatsapp:|\m(rent|rental|lease)\M'
+      and not exists (select 1 from dc_people x where x.phone = dc_p10(bl.buyer_phone) and x.blocked_at is not null)
+      and not exists (select 1 from dc_messages m where m.phone = dc_p10(bl.buyer_phone) and m.property_id = bl.property_id and m.purpose in ('portal','details') and m.created_at > now() - interval '30 days')
+      and not exists (select 1 from buyer_history h where h.by_id is not null and h.note like '💬 WhatsApp%' and h.at > now() - interval '30 days'
+        and h.buyer_id in (select o.id from buyer_leads o where o.property_id = bl.property_id and dc_p10(o.buyer_phone) = dc_p10(bl.buyer_phone)))   -- the team has already written
+    order by dc_p10(bl.buyer_phone), bl.property_id, bl.id limit 50
+  loop
+    v := array[dc_name(r.buyer_name,'Sir/Madam'), dc_day(coalesce(r.lead_date, dc_today())::timestamp at time zone 'Asia/Kolkata'), dc_clean(r.bhk), dc_clean(r.project,60), dc_clean(r.locality,60), dc_price(r.price), trim_scale(round(r.area))::text];
+    if exists (select 1 from unnest(v) x where coalesce(x,'') in ('','-')) then continue; end if;   -- a detail is missing: the team writes, as before
+    b := t.body; for i in 1 .. array_length(v,1) loop b := replace(b, '{{'||i||'}}', v[i]); end loop;
+    insert into dc_messages (direction, phone, who, property_id, purpose, template, params, buttons, body, dedupe)
+    values ('out', r.ph, 'buyer', r.pid, 'portal', t.name, to_jsonb(v), (select jsonb_agg(jsonb_build_object('id','ed:'||(x->>'act')||':'||r.id,'title',x->>'title')) from jsonb_array_elements(t.buttons) x), b, 'portal:'||r.id)
+    on conflict (dedupe) do nothing;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
 -- ---------- every minute: new leads, reminders, 2-day check ----------
 create or replace function public.dc_tick() returns jsonb language plpgsql security definer set search_path = public as $$
-declare s dc_settings; r record; l dc_links; p properties; b buyer_leads; is_match boolean; tpl text; v text[]; f text[]; n1 int := 0; n2 int := 0; n3 int := 0; len int;
+declare s dc_settings; r record; l dc_links; p properties; b buyer_leads; is_match boolean; tpl text; v text[]; f text[]; n1 int := 0; n2 int := 0; n3 int := 0; n4 int := 0; len int;
 begin
   perform pg_advisory_xact_lock(hashtext('dc_tick'));
   select * into s from dc_settings where id = 1;
@@ -339,7 +378,8 @@ begin
     update dc_links set checked_at = now() where id = l.id; n3 := n3 + 1;
   end loop;
 
-  return jsonb_build_object('new', n1, 'reminders', n2, 'checks', n3);
+  begin n4 := dc_portal(); exception when others then raise warning 'dc_portal: %', sqlerrm; end;   -- a mistake here must not stop Direct Connect
+  return jsonb_build_object('new', n1, 'reminders', n2, 'checks', n3, 'portal', n4);
 end $$;
 
 -- ---------- sending ----------
@@ -397,6 +437,7 @@ begin
     if m.purpose = 'first' then
       update dc_links set state = 'sent', sent_at = now() where id = m.link_id and state = 'queued';
       perform dc_note((select buyer_id from dc_links where id = m.link_id), '🤝 Direct Connect: property details sent');
+    elsif m.purpose = 'portal' then perform dc_note(split_part(m.dedupe,':',2)::bigint, '💬 WhatsApp sent automatically: property details');
     elsif m.purpose = 'contact' then update dc_links set buyer_told_at = coalesce(buyer_told_at, now()) where id = m.link_id;
     elsif m.purpose = 'owner_lead' then update dc_links set owner_told_at = coalesce(owner_told_at, now()) where id = m.link_id;
     end if;
@@ -602,7 +643,7 @@ begin
   if pid is not null and not sells then
     select * into p from properties where id = pid;
     update dc_messages set property_id = pid where id = mid;
-    if exists (select 1 from dc_messages where phone = ph and direction = 'out' and purpose = 'details' and property_id = pid and status not in ('failed','cancelled') and created_at > now() - interval '24 hours') then return null; end if;
+    if exists (select 1 from dc_messages where phone = ph and direction = 'out' and purpose in ('details','portal') and property_id = pid and status not in ('failed','cancelled') and created_at > now() - interval '24 hours') then return null; end if;
     bid := dc_wa_buyer(ph,nm,pid,txt);
     if p.plan = 'Direct Connect' then
       -- the Direct Connect message goes by itself to a new lead of a live property; nothing is promised otherwise
@@ -817,6 +858,7 @@ begin
     reminder = coalesce((p->>'reminder')::boolean, reminder),
     allow_marketing = coalesce((p->>'allow_marketing')::boolean, allow_marketing),
     auto_replies = coalesce((p->>'auto_replies')::boolean, auto_replies),
+    portal_replies_at = case (p->>'portal_replies')::boolean when true then coalesce(portal_replies_at, now()) when false then null else portal_replies_at end,
     only_props = case when p ? 'only_props' then (select array_agg(x) from jsonb_array_elements_text(p->'only_props') x) else only_props end,
     updated_by = auth.uid(), updated_at = now() where id = 1;
 end $$;

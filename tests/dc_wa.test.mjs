@@ -52,9 +52,9 @@ ok((await call('/admin', { action: 'submit_templates' }, { authorization: 'Beare
 const adm = a => call('/admin', { action: a }, { authorization: 'Bearer admin-jwt' }).then(r => r.json());
 ok((await adm('connect')).display_phone_number && conn.join() == '111/register,222/subscribed_apps,333/subscriptions', 'connect number');
 await adm('submit_templates');
-ok(tpl.length == 7 && tpl.every(t => t.components[0].text.length <= 1024 && !/^\{\{|\}\}$/.test(t.components[0].text) && (t.components[0].text.match(/\{\{\d+\}\}/g) || []).length == t.components[0].example.body_text[0].length && t.components[1].buttons.every(b => b.text.length <= 20)), '7 templates in the shape Meta asks for');
+ok(tpl.length == 8 && tpl.every(t => t.components[0].text.length <= 1024 && !/^\{\{|\}\}$/.test(t.components[0].text) && (t.components[0].text.match(/\{\{\d+\}\}/g) || []).length == t.components[0].example.body_text[0].length && t.components[1].buttons.every(b => b.text.length <= 20)), '7 templates in the shape Meta asks for');
 await adm('templates'); await adm('submit_templates');
-ok(tpl.length == 7 && sql(`select count(*) from dc_templates where status='APPROVED'`) == '7', 'approval read back, not submitted twice');
+ok(tpl.length == 8 && sql(`select count(*) from dc_templates where status='APPROVED'`) == '8', 'approval read back, not submitted twice');
 
 sql(`insert into buyer_leads(code,lead_date,property_id,source,buyer_name,buyer_phone,status) values('B1',dc_today(),'T-1','99acres','Test Rahul','9800000001','New')`);
 await tick(); await tick();

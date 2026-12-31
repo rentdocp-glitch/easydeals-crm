@@ -222,4 +222,20 @@ select dc_receive('{"id":"nm1","from":"919700000010","type":"text","text":"Hi","
 set local request.uid='00000000-0000-0000-0000-000000000001';
 select pg_temp.ok((select x->>'name'='Test Nitin' and (x->>'waiting')::boolean and x->>'direction'='out' from jsonb_array_elements(dc_screen()->'chats') x where x->>'phone'='9700000010'),'chat list row');
 select pg_temp.ok((select count(*)=count(distinct x->>'phone') and count(*)>10 from jsonb_array_elements(dc_screen()->'chats') x),'one row per person');
+
+-- ---------- new portal buyers of the other properties ----------
+update dc_messages set status='cancelled' where status='queued'; update dc_templates set status='APPROVED',meta_category=category;
+create function pg_temp.pl(c text,p text,n text,ph text,src text default '99acres',req text default null,d int default 0) returns void language sql as $$ insert into buyer_leads(code,lead_date,property_id,source,buyer_name,buyer_phone,status,requirement) values(c,dc_today()-d,p,src,n,ph,'New',req) $$;
+select pg_temp.pl('P0','ED-901','Before On','9750000000'); select dc_tick(); select pg_temp.ok(not exists(select 1 from dc_messages where purpose='portal' and phone like '975%'),'off: nothing');
+select dc_set('{"portal_replies":true}'); update dc_settings set portal_replies_at=now()-interval '1 second'; delete from buyer_leads where code='P0';
+select pg_temp.pl('P1','ED-901','Test Portal','+91 97500 00001'),pg_temp.pl('P2','ED-901','Test Portal','9750000001','Housing.com'),pg_temp.pl('P3','ED-906','Rent','9750000003'),pg_temp.pl('P4','ED-905','Sold','9750000004'),pg_temp.pl('P5','ED-901','Old','9750000005','99acres',null,9),pg_temp.pl('P6','ED-901','Web','9750000006','Website'),pg_temp.pl('P7','ED-901','Owner','9000000901'),pg_temp.pl('P8','ED-901','Foreign','+1 650 555 1234'),pg_temp.pl('P9','ED-901','Stopped','9700000008'),pg_temp.pl('PA','ED-901','Rent wish','9750000009','99acres','looking for rent'),pg_temp.pl('PB','ED-901','By hand','9750000010');
+insert into buyer_history(buyer_id,by_id,status,note) select id,'00000000-0000-0000-0000-000000000001','New','💬 WhatsApp sent: Property details' from buyer_leads where code='PB';
+select dc_tick(); select dc_tick();
+select pg_temp.ok((select array_agg(phone)=array['9750000001'] from dc_messages where purpose='portal' and phone like '975%'),'only the right buyer, once for two portals');
+select pg_temp.ok((select body like '%Hello Test Portal%2 BHK – Sample Residency%₹52 Lakh%738 sq. ft.%' and body !~ '\{\{|Secret|9000000901' and buttons->0->>'id' ~ '^ed:visit:\d+$' and template='ed_enquiry_details_v1' and not urgent from dc_messages where purpose='portal' and phone like '975%'),'text and buttons');
+select pg_temp.flush(); select pg_temp.ok((select count(*)=1 from buyer_history h join buyer_leads b on b.id=h.buyer_id where b.buyer_phone like '%97500 00001' and h.note like '💬 WhatsApp sent auto%'),'noted on the lead');
+select buttons->0->>'id' vb from dc_messages where purpose='portal' and phone like '975%' \gset
+select pg_temp.ok(pg_temp.say('919750000001','Book a site visit',:'vb')='want_visit','button works');
+select dc_template_status('ed_enquiry_details_v1','APPROVED','MARKETING'); update dc_settings set allow_marketing=false; select pg_temp.pl('PC','ED-901','Late','9750000011'); select dc_tick(); select pg_temp.ok(not exists(select 1 from dc_messages where phone='9750000011'),'if Meta makes it marketing it stops');
+select dc_set('{"portal_replies":false}'); select pg_temp.ok((select portal_replies_at is null from dc_settings),'off again');
 rollback;
